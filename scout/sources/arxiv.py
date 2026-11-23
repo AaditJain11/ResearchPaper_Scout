@@ -1,4 +1,4 @@
-"""arXiv Atom API client with rate limiting, retries, and per-run caching."""
+"""arXiv Atom API client with rate limiting, Retry-After backoff, and per-run caching."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ ATOM_NS = "{http://www.w3.org/2005/Atom}"
 ARXIV_NS = "{http://arxiv.org/schemas/atom}"
 
 _ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf)/([^v?#]+?)(?:v\d+)?(?:\.pdf)?$")
+_BACKOFF_SCHEDULE = (5.0, 12.0, 25.0)
 
 
 class ArxivError(RuntimeError):
@@ -33,7 +34,9 @@ def extract_arxiv_id(raw_id_or_url: str) -> str:
     return re.sub(r"v\d+$", "", cleaned)
 
 
-def parse_arxiv_feed(xml_text: str, lane: str = "niche", triggered_by: str | None = None) -> list[Candidate]:
+def parse_arxiv_feed(
+    xml_text: str, lane: str = "niche", triggered_by: str | None = None
+) -> list[Candidate]:
     """Parse an arXiv Atom XML response into Candidate objects."""
     root = ET.fromstring(xml_text)
     candidates: list[Candidate] = []
@@ -81,6 +84,17 @@ def parse_arxiv_feed(xml_text: str, lane: str = "niche", triggered_by: str | Non
     return candidates
 
 
+def _parse_retry_after(headers: object, default_sec: float) -> float:
+    if isinstance(headers, dict):
+        raw = headers.get("Retry-After") or headers.get("retry-after")
+        if raw is not None:
+            try:
+                return max(float(raw), default_sec)
+            except (TypeError, ValueError):
+                pass
+    return default_sec
+
+
 class ArxivClient:
     """Rate-limited, cached arXiv API client."""
 
@@ -88,7 +102,7 @@ class ArxivClient:
         self,
         session: requests.Session | None = None,
         min_interval_sec: float = 3.0,
-        max_retries: int = 3,
+        max_retries: int = 4,
         sleep_fn: Callable[[float], None] = time.sleep,
         clock_fn: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -115,6 +129,7 @@ class ArxivClient:
         last_exc: Exception | None = None
         for attempt in range(self.max_retries):
             self._throttle()
+            retry_wait = _BACKOFF_SCHEDULE[min(attempt, len(_BACKOFF_SCHEDULE) - 1)]
             try:
                 resp = self.session.get(
                     ARXIV_API_URL,
@@ -123,6 +138,7 @@ class ArxivClient:
                     timeout=30,
                 )
                 if resp.status_code in (429, 500, 502, 503, 504):
+                    retry_wait = _parse_retry_after(getattr(resp, "headers", None), retry_wait)
                     raise ArxivError(f"arXiv HTTP {resp.status_code}")
                 resp.raise_for_status()
                 self._cache[cache_key] = resp.text
@@ -130,7 +146,7 @@ class ArxivClient:
             except (requests.RequestException, ArxivError) as exc:
                 last_exc = exc
                 if attempt < self.max_retries - 1:
-                    self._sleep(2.0 ** attempt)
+                    self._sleep(retry_wait)
 
         raise ArxivError(f"arXiv request failed after {self.max_retries} attempts: {last_exc}")
 
@@ -142,6 +158,7 @@ class ArxivClient:
         days: int = 7,
         now: datetime | None = None,
         lane: str = "niche",
+        fetch_size: int = 60,
     ) -> list[Candidate]:
         """Fetch recent arXiv papers in `categories`, filtered by `days` and optional `keywords`."""
         if not categories:
@@ -155,7 +172,7 @@ class ArxivClient:
                 "sortBy": "submittedDate",
                 "sortOrder": "descending",
                 "start": 0,
-                "max_results": max_results,
+                "max_results": max(fetch_size, max_results),
             }
         )
         candidates = parse_arxiv_feed(xml_text, lane=lane)
@@ -167,7 +184,9 @@ class ArxivClient:
         for cand in candidates:
             if cand.published:
                 try:
-                    pub_dt = datetime.strptime(cand.published, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                    pub_dt = datetime.strptime(cand.published, "%Y-%m-%d").replace(
+                        tzinfo=timezone.utc
+                    )
                     if (ref_now - pub_dt).days > days:
                         continue
                 except ValueError:
@@ -177,6 +196,8 @@ class ArxivClient:
                 if not any(kw in haystack for kw in kw_lower):
                     continue
             filtered.append(cand)
+            if len(filtered) >= max_results:
+                break
 
         return filtered
 

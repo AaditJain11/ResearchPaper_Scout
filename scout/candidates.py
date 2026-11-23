@@ -162,6 +162,7 @@ def build_niche_lane(
         days=days,
         now=now,
         lane="niche",
+        fetch_size=60,
     )
 
 
@@ -191,6 +192,7 @@ def build_essentials_lane(
     s2_client: SemanticScholarClient,
     arxiv_client: ArxivClient,
     now: datetime | None = None,
+    failures: list[str] | None = None,
 ) -> list[Candidate]:
     """FR-CAND-5 + Sec 20.3: recent trending work plus 1 foundational classic per week."""
     ref_now = now or datetime.now(timezone.utc)
@@ -209,7 +211,6 @@ def build_essentials_lane(
         )
         candidates.extend(trending)
 
-        # Sunday (weekday 6) or Monday (weekday 0) includes a foundational classic slot
         if ref_now.weekday() in (0, 6):
             classics = s2_client.search_papers(
                 query=profile.keywords[0] if profile.keywords else "representation learning",
@@ -220,8 +221,9 @@ def build_essentials_lane(
                 triggered_by="essential:classic",
             )
             candidates.extend(classics[:2])
-    except SemanticScholarError:
-        # Graceful fallback to arXiv recent papers in configured categories
+    except SemanticScholarError as exc:
+        if failures is not None:
+            failures.append(f"essential (S2 fallback to arXiv): {exc}")
         fallback = arxiv_client.search_recent(
             categories=profile.arxiv_categories,
             keywords=None,
@@ -229,6 +231,7 @@ def build_essentials_lane(
             days=7,
             now=ref_now,
             lane="essential",
+            fetch_size=60,
         )
         for cand in fallback:
             cand.triggered_by = "essential:arxiv_fallback"
@@ -246,28 +249,27 @@ def gather_candidates(
     notes_dir: str | Path = "notes",
     now: datetime | None = None,
 ) -> GatherResult:
-    """Gather, deduplicate, and filter candidates across M1 lanes with graceful degradation."""
+    """Gather, deduplicate, and filter candidates across lanes with graceful degradation."""
     ref_now = now or datetime.now(timezone.utc)
     raw_candidates: list[Candidate] = []
     failures: list[str] = []
 
-    # 1. Niche-fresh lane (arXiv)
     try:
         niche = build_niche_lane(profile, arxiv_client, now=ref_now, days=7)
         raw_candidates.extend(niche)
     except ArxivError as exc:
         failures.append(f"niche (arXiv): {exc}")
 
-    # 2. Citation lane (Semantic Scholar)
     try:
         citation = build_citation_lane(Path(notes_dir), s2_client)
         raw_candidates.extend(citation)
     except SemanticScholarError as exc:
         failures.append(f"citation (S2): {exc}")
 
-    # 3. Essentials lane (S2 with arXiv fallback)
     try:
-        essentials = build_essentials_lane(profile, s2_client, arxiv_client, now=ref_now)
+        essentials = build_essentials_lane(
+            profile, s2_client, arxiv_client, now=ref_now, failures=failures
+        )
         raw_candidates.extend(essentials)
     except (SemanticScholarError, ArxivError) as exc:
         failures.append(f"essential: {exc}")
@@ -277,7 +279,6 @@ def gather_candidates(
         deduped, seen_records=seen_records, queue_records=queue_records, profile=profile, now=ref_now
     )
 
-    # Sec 13 edge case: if empty, relax recency window to 14 days once
     if not filtered and not failures:
         try:
             relaxed = build_niche_lane(profile, arxiv_client, now=ref_now, days=14)

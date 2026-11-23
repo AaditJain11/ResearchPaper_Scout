@@ -15,6 +15,7 @@ S2_PAPER_FIELDS = (
     "paperId,externalIds,title,authors,abstract,publicationDate,year,venue,"
     "citationCount,url,fieldsOfStudy,tldr"
 )
+_S2_BACKOFF_SCHEDULE = (3.0, 8.0, 16.0)
 
 
 class SemanticScholarError(RuntimeError):
@@ -81,6 +82,17 @@ def parse_s2_paper(
     )
 
 
+def _parse_retry_after(headers: object, default_sec: float) -> float:
+    if isinstance(headers, dict):
+        raw = headers.get("Retry-After") or headers.get("retry-after")
+        if raw is not None:
+            try:
+                return max(float(raw), default_sec)
+            except (TypeError, ValueError):
+                pass
+    return default_sec
+
+
 class SemanticScholarClient:
     """Rate-limited, budget-capped, cached Semantic Scholar API client."""
 
@@ -133,9 +145,11 @@ class SemanticScholarClient:
         for attempt in range(self.max_retries):
             self._throttle()
             self.calls_used += 1
+            retry_wait = _S2_BACKOFF_SCHEDULE[min(attempt, len(_S2_BACKOFF_SCHEDULE) - 1)]
             try:
                 resp = self.session.get(url, params=params, headers=headers, timeout=30)
                 if resp.status_code in (429, 500, 502, 503, 504):
+                    retry_wait = _parse_retry_after(getattr(resp, "headers", None), retry_wait)
                     raise SemanticScholarError(f"S2 HTTP {resp.status_code}")
                 resp.raise_for_status()
                 payload = resp.json()
@@ -144,9 +158,11 @@ class SemanticScholarClient:
             except (requests.RequestException, ValueError, SemanticScholarError) as exc:
                 last_exc = exc
                 if attempt < self.max_retries - 1:
-                    self._sleep(2.0 ** attempt)
+                    self._sleep(retry_wait)
 
-        raise SemanticScholarError(f"S2 request failed after {self.max_retries} attempts: {last_exc}")
+        raise SemanticScholarError(
+            f"S2 request failed after {self.max_retries} attempts: {last_exc}"
+        )
 
     def search_papers(
         self,

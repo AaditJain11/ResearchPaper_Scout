@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "date": "2026-11-23",
+    "picks": 3,
+    "notes": 0,
+    "expired": 0,
+    "skipped": 0,
+    "lanes": {
+      "niche": 2,
+      "essential": 1
+    }
+  }
+]

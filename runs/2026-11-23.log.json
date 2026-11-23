@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-23",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "total_candidates": 17,
+  "lane_counts": {
+    "niche": 3,
+    "essential": 14
+  },
+  "s2_calls_used": 3,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 3,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 3 attempts: Gemini HTTP 503); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2611.27919",
+      "lane": "niche",
+      "score": 32.4,
+      "title": "SUAF: Spectral Universal Advantage Features for Zero-Shot Policy Improvement",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2611.27919"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.27983",
+      "lane": "essential",
+      "score": 22.4,
+      "title": "Optimal Linear Regression Without a Variance",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://arxiv.org/abs/2611.27983"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.27865",
+      "lane": "niche",
+      "score": 32.4,
+      "title": "SLICR: Strategy Logic-Guided Multi-Agent Reinforcement Learning",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2611.27865"
+    }
+  ],
+  "issues_created": [
+    1,
+    2,
+    3
+  ],
+  "issues_skipped_duplicate": []
+}

@@ -1,0 +1,23 @@
+name: Scout Dry Run (M1)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run candidate dry-run
+        env:
+          S2_API_KEY: ${{ secrets.S2_API_KEY }}
+        run: python -m scout.dry_run

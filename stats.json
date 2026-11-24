@@ -9,5 +9,13 @@
       "niche": 2,
       "essential": 1
     }
+  },
+  {
+    "date": "2026-11-24",
+    "picks": 0,
+    "notes": 0,
+    "expired": 0,
+    "skipped": 1,
+    "lanes": {}
   }
 ]

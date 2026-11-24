@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from typing import Any
 from unittest.mock import MagicMock
 
 from scout.config import LLMConfig
@@ -21,6 +22,12 @@ def _mock_gemini_response(text: str, status_code: int = 200) -> MagicMock:
     resp.raise_for_status = MagicMock()
     resp.json.return_value = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
     return resp
+
+
+def _require_ok(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict) or not data.get("ok"):
+        raise ValueError("bad")
+    return data
 
 
 class TestGeminiClient(unittest.TestCase):
@@ -49,10 +56,7 @@ class TestGeminiClient(unittest.TestCase):
         client = GeminiClient(
             api_key="AQ.test", config=self.cfg, session=session, sleep_fn=lambda _: None
         )
-        res = client.complete_json(
-            "test prompt",
-            lambda d: d if isinstance(d, dict) and d.get("ok") else (_ for _ in ()).throw(ValueError("bad")),
-        )
+        res = client.complete_json("test prompt", _require_ok)
         self.assertEqual(res, {"ok": True})
         self.assertEqual(client.calls_used, 2)
         self.assertFalse(client.degraded)

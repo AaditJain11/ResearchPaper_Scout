@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -42,7 +42,7 @@ def _cand(
 class TestRanker(unittest.TestCase):
     def setUp(self) -> None:
         self.profile = load_profile(Path(__file__).resolve().parent.parent / "profile.yaml")
-        self.now = datetime(2026, 11, 23, tzinfo=timezone.utc)
+        self.now = datetime(2026, 11, 23, tzinfo=UTC)
 
     def test_hallucinated_id_is_dropped(self) -> None:
         cands = [

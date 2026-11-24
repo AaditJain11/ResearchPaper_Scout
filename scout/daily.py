@@ -47,12 +47,13 @@ def _append_daily_stats(
     stats = read_json(stats_path, default=[])
     if not isinstance(stats, list):
         stats = []
+    existing = next((row for row in stats if row.get("date") == run_date), None)
     entry = {
         "date": run_date,
         "picks": picks_count,
-        "notes": 0,
-        "expired": 0,
-        "skipped": 0,
+        "notes": int(existing.get("notes", 0)) if existing else 0,
+        "expired": int(existing.get("expired", 0)) if existing else 0,
+        "skipped": int(existing.get("skipped", 0)) if existing else 0,
         "lanes": lane_counts,
     }
     stats = [row for row in stats if row.get("date") != run_date]
@@ -65,13 +66,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Gather and rank candidates, print JSON + preview, without creating issues or mutating state.",
+        help="Gather and rank candidates without creating issues or mutating state.",
     )
     args = parser.parse_args(argv)
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     gh_token = os.environ.get("GITHUB_TOKEN", "")
-    gh_client = GitHubClient(repo=repo, token=gh_token) if (repo and gh_token and not args.dry_run) else None
+    gh_client = (
+        GitHubClient(repo=repo, token=gh_token)
+        if (repo and gh_token and not args.dry_run)
+        else None
+    )
 
     try:
         profile = load_profile("profile.yaml")
@@ -182,7 +187,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if gh_client is None:
-        print("ERROR: GITHUB_REPOSITORY and GITHUB_TOKEN are required for non-dry-run.", file=sys.stderr)
+        print(
+            "ERROR: GITHUB_REPOSITORY and GITHUB_TOKEN are required for non-dry-run.",
+            file=sys.stderr,
+        )
         return 1
 
     created, skipped = create_pick_issues_idempotent(

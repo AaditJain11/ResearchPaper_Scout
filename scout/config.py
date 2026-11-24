@@ -137,7 +137,9 @@ def load_profile(path: str | Path = "profile.yaml") -> ProfileConfig:
         deep_expiry_days=_require_non_neg_int(daily_raw, "deep_expiry_days", "profile.yaml daily"),
     )
     if daily.deep_count + daily.skim_count == 0:
-        raise ConfigError("profile.yaml daily: at least one of deep_count or skim_count must be > 0")
+        raise ConfigError(
+            "profile.yaml daily: at least one of deep_count or skim_count must be > 0"
+        )
 
     lanes_raw = raw.get("lanes")
     if not isinstance(lanes_raw, dict):
@@ -171,8 +173,10 @@ def load_profile(path: str | Path = "profile.yaml") -> ProfileConfig:
     )
 
     quant_share = raw.get("quant_share", 0.33)
-    if isinstance(quant_share, bool) or not isinstance(quant_share, (int, float)) or not (
-        0.0 <= float(quant_share) <= 1.0
+    if (
+        isinstance(quant_share, bool)
+        or not isinstance(quant_share, (int, float))
+        or not (0.0 <= float(quant_share) <= 1.0)
     ):
         raise ConfigError(f"{profile_path}: 'quant_share' must be between 0.0 and 1.0")
 

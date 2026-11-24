@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from scout.candidates import gather_candidates
 from scout.config import ConfigError, load_profile
@@ -34,7 +34,7 @@ def main() -> int:
         arxiv_client=arxiv_client,
         s2_client=s2_client,
         notes_dir="notes",
-        now=datetime.now(timezone.utc),
+        now=datetime.now(UTC),
     )
 
     payload = {

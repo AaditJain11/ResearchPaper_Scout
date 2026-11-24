@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -32,7 +32,7 @@ class TestArxivClient(unittest.TestCase):
         session.get.return_value = mock_resp
 
         client = ArxivClient(session=session, min_interval_sec=0.0, sleep_fn=lambda _: None)
-        now = datetime(2026, 11, 23, tzinfo=timezone.utc)
+        now = datetime(2026, 11, 23, tzinfo=UTC)
         recent = client.search_recent(
             categories=["cs.LG"],
             keywords=["representation learning", "portfolio optimization"],
@@ -40,7 +40,6 @@ class TestArxivClient(unittest.TestCase):
             now=now,
         )
         self.assertEqual([c.paper_id for c in recent], ["arxiv:2611.01234", "arxiv:2611.00999"])
-        # Second identical call hits per-run cache
         client.search_recent(
             categories=["cs.LG"],
             keywords=["representation learning", "portfolio optimization"],

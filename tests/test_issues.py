@@ -55,7 +55,12 @@ class TestIssues(unittest.TestCase):
             pick_date=date(2026, 11, 24),
             profile=self.profile,
             open_gaps=[
-                {"id": "g_1", "concept": "backtest leakage", "text": "Why LSTM overfits", "status": "open"}
+                {
+                    "id": "g_1",
+                    "concept": "backtest leakage",
+                    "text": "Why LSTM overfits",
+                    "status": "open",
+                }
             ],
         )
         self.assertIn("<details>", body)
@@ -82,7 +87,9 @@ class TestIssues(unittest.TestCase):
         list_resp.json.return_value = [{"number": 1, "body": existing_body}]
         session.get.return_value = list_resp
 
-        gh = GitHubClient(repo="AaditJain11/ResearchPaper_Scout", token="ghs_test", session=session)
+        gh = GitHubClient(
+            repo="AaditJain11/ResearchPaper_Scout", token="ghs_test", session=session
+        )
         created, skipped = create_pick_issues_idempotent(
             picks=[self.pick],
             pick_date=date(2026, 11, 24),

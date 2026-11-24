@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +83,7 @@ def _is_excluded_by_seen(
         if status in ("skipped", "expired"):
             date_str = str(rec.get("date") or "")
             try:
-                rec_dt = datetime.strptime(date_str[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                rec_dt = datetime.strptime(date_str[:10], "%Y-%m-%d").replace(tzinfo=UTC)
                 if (now - rec_dt).days < cooldown_days:
                     return True
             except ValueError:
@@ -99,7 +99,7 @@ def filter_excluded_candidates(
     now: datetime | None = None,
 ) -> list[Candidate]:
     """Exclude papers in seen.json (within cooldown), queue.json, or blocked lists."""
-    ref_now = now or datetime.now(timezone.utc)
+    ref_now = now or datetime.now(UTC)
     queued_ids = {rec.get("paper_id") for rec in queue_records if rec.get("paper_id")}
     blocked_kw = [k.lower() for k in profile.blocked_keywords]
     blocked_auth = [a.lower() for a in profile.blocked_authors]
@@ -195,7 +195,7 @@ def build_essentials_lane(
     failures: list[str] | None = None,
 ) -> list[Candidate]:
     """FR-CAND-5 + Sec 20.3: recent trending work plus 1 foundational classic per week."""
-    ref_now = now or datetime.now(timezone.utc)
+    ref_now = now or datetime.now(UTC)
     recent_year = f"{ref_now.year - 1}-{ref_now.year}"
     query = " OR ".join(f'"{kw}"' for kw in profile.keywords[:3]) or "machine learning"
 
@@ -250,7 +250,7 @@ def gather_candidates(
     now: datetime | None = None,
 ) -> GatherResult:
     """Gather, deduplicate, and filter candidates across lanes with graceful degradation."""
-    ref_now = now or datetime.now(timezone.utc)
+    ref_now = now or datetime.now(UTC)
     raw_candidates: list[Candidate] = []
     failures: list[str] = []
 
@@ -276,7 +276,11 @@ def gather_candidates(
 
     deduped = deduplicate_candidates(raw_candidates)
     filtered = filter_excluded_candidates(
-        deduped, seen_records=seen_records, queue_records=queue_records, profile=profile, now=ref_now
+        deduped,
+        seen_records=seen_records,
+        queue_records=queue_records,
+        profile=profile,
+        now=ref_now,
     )
 
     if not filtered and not failures:

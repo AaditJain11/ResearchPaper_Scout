@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -25,7 +24,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 class TestCandidates(unittest.TestCase):
     def setUp(self) -> None:
         self.profile = load_profile(Path(__file__).resolve().parent.parent / "profile.yaml")
-        self.now = datetime(2026, 11, 23, tzinfo=timezone.utc)
+        self.now = datetime(2026, 11, 23, tzinfo=UTC)
 
     def test_deduplicate_by_arxiv_doi_and_title(self) -> None:
         c1 = Candidate(
@@ -72,10 +71,10 @@ class TestCandidates(unittest.TestCase):
 
     def test_seen_cooldown_and_queue_exclusion(self) -> None:
         cands = [
-            Candidate("arxiv:1", "arxiv", "Read Paper", ["A"], "x", "2026-11-20", "", 0, "u", lane="niche"),
-            Candidate("arxiv:2", "arxiv", "Recent Skip", ["A"], "x", "2026-11-20", "", 0, "u", lane="niche"),
-            Candidate("arxiv:3", "arxiv", "Old Skip", ["A"], "x", "2026-11-20", "", 0, "u", lane="niche"),
-            Candidate("arxiv:4", "arxiv", "Queued Paper", ["A"], "x", "2026-11-20", "", 0, "u", lane="niche"),
+            Candidate("arxiv:1", "arxiv", "Read", ["A"], "x", "2026-11-20", "", 0, "u", lane="n"),
+            Candidate("arxiv:2", "arxiv", "Skip", ["A"], "x", "2026-11-20", "", 0, "u", lane="n"),
+            Candidate("arxiv:3", "arxiv", "Old", ["A"], "x", "2026-11-20", "", 0, "u", lane="n"),
+            Candidate("arxiv:4", "arxiv", "Queue", ["A"], "x", "2026-11-20", "", 0, "u", lane="n"),
         ]
         seen = [
             {"paper_id": "arxiv:1", "status": "read", "date": "2020-01-01"},
@@ -96,7 +95,9 @@ class TestCandidates(unittest.TestCase):
         s2_session = MagicMock()
         s2_session.get.return_value = MagicMock(status_code=503)
 
-        arxiv_client = ArxivClient(session=arxiv_session, min_interval_sec=0.0, sleep_fn=lambda _: None)
+        arxiv_client = ArxivClient(
+            session=arxiv_session, min_interval_sec=0.0, sleep_fn=lambda _: None
+        )
         s2_client = SemanticScholarClient(
             session=s2_session, min_interval_sec=0.0, max_retries=1, sleep_fn=lambda _: None
         )

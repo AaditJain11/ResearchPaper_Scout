@@ -27,18 +27,23 @@ def build_chat_prompt_pack(
             f"- [{g.get('id')}] ({g.get('concept', 'gap')}): {g.get('text', '')}"
             for g in relevant_gaps
         )
-        primary_gap = relevant_gaps[0].get("concept") or relevant_gaps[0].get("text") or "the core mechanism"
+        primary_gap = (
+            relevant_gaps[0].get("concept")
+            or relevant_gaps[0].get("text")
+            or "the core mechanism"
+        )
     else:
         gap_lines = "- (No active open gaps logged yet)"
         primary_gap = "the core mechanism and why it works"
 
+    recent_summary = notes_summary or "(First few papers — no prior notes summary yet)"
     context_block = (
         f"Paper: {cand.title}\n"
         f"ID / Link: {cand.paper_id} ({cand.url})\n"
         f"Why Scout picked it: {pick.why_picked}\n\n"
         f"Abstract:\n{abstract}\n\n"
         f"My relevant open gaps:\n{gap_lines}\n\n"
-        f"What I have read recently:\n{notes_summary or '(First few papers — no prior notes summary yet)'}"
+        f"What I have read recently:\n{recent_summary}"
     )
 
     explain_prompt = (
@@ -53,8 +58,8 @@ def build_chat_prompt_pack(
         f"{context_block}\n\n"
         "Instructions:\n"
         "Do not summarize the paper. Act as a sharp seminar peer: ask me 4 probing questions "
-        "that test whether I actually grasp the paper's assumptions, failure modes, and trade-offs. "
-        "Wait for my answers one by one and push back on hand-wavy explanations."
+        "that test whether I actually grasp the paper's assumptions, failure modes, and "
+        "trade-offs. Wait for my answers one by one and push back on hand-wavy explanations."
     )
 
     connect_prompt = (

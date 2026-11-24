@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from scout.config import ProfileConfig
@@ -60,13 +60,13 @@ def heuristic_score(
     now: datetime | None = None,
 ) -> float:
     """Deterministic fallback score combining lane weight, recency, citations, and keywords."""
-    ref_now = now or datetime.now(timezone.utc)
+    ref_now = now or datetime.now(UTC)
     lane_weight = profile.lanes.get(cand.lane, 0.1) * 40.0
 
     recency_bonus = 0.0
     if cand.published:
         try:
-            pub_dt = datetime.strptime(cand.published[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            pub_dt = datetime.strptime(cand.published[:10], "%Y-%m-%d").replace(tzinfo=UTC)
             age_days = max(0, (ref_now - pub_dt).days)
             recency_bonus = max(0.0, 20.0 - age_days * 1.2)
         except ValueError:
@@ -144,6 +144,16 @@ def _build_ranking_prompt(
         if g.get("status") == "open"
     ]
 
+    notes_block = wrap_untrusted_text(
+        "notes_summary", notes_summary or "No notes yet.", max_chars=1500
+    )
+    gaps_block = wrap_untrusted_text(
+        "open_gaps", json.dumps(compact_gaps, ensure_ascii=False), max_chars=2500
+    )
+    cands_block = wrap_untrusted_text(
+        "candidates", json.dumps(compact_candidates, ensure_ascii=False), max_chars=28000
+    )
+
     return (
         "You are Scout, a research paper ranker for a single learner.\n"
         "CRITICAL RULE: You MUST select ONLY from the exact candidate `id` values provided below. "
@@ -151,16 +161,15 @@ def _build_ranking_prompt(
         f"Learner level: {profile.level}\n"
         f"Interests: {', '.join(profile.interests)}\n"
         f"Quant share target: {profile.quant_share:.2f}\n\n"
-        "Recent reading summary:\n"
-        f"{wrap_untrusted_text('notes_summary', notes_summary or 'No notes yet.', max_chars=1500)}\n\n"
-        "Open gaps:\n"
-        f"{wrap_untrusted_text('open_gaps', json.dumps(compact_gaps, ensure_ascii=False), max_chars=2500)}\n\n"
-        "Candidates:\n"
-        f"{wrap_untrusted_text('candidates', json.dumps(compact_candidates, ensure_ascii=False), max_chars=28000)}\n\n"
+        f"Recent reading summary:\n{notes_block}\n\n"
+        f"Open gaps:\n{gaps_block}\n\n"
+        f"Candidates:\n{cands_block}\n\n"
         "Return a JSON array of objects, each with keys:\n"
         '- "id": exact candidate id string from the list above\n'
-        '- "score": number from 0 to 100 (higher = better fit; prioritize open gaps and high-value prerequisites)\n'
-        '- "reason": one plain-language sentence explaining why this paper was picked (cite gap concept/date if triggered by a gap)\n'
+        '- "score": number from 0 to 100 (higher = better fit; prioritize open gaps '
+        "and high-value prerequisites)\n"
+        '- "reason": one plain-language sentence explaining why this paper was picked '
+        "(cite gap concept/date if triggered by a gap)\n"
         "Sort the array from highest score to lowest."
     )
 
@@ -189,7 +198,7 @@ def _select_picks(
     ranked_entries: list[tuple[Candidate, float, str]],
     profile: ProfileConfig,
 ) -> list[Pick]:
-    """Apply FR-RANK-3 & FR-RANK-4 selection rules (1 deep, up to 2 skims, lane diversity, quant mix)."""
+    """Apply FR-RANK-3 & FR-RANK-4 selection rules (deep/skims, lane diversity, quant mix)."""
     total_needed = profile.daily.deep_count + profile.daily.skim_count
     if not ranked_entries or total_needed <= 0:
         return []
@@ -210,14 +219,12 @@ def _select_picks(
                 return entry
         return None
 
-    # 1. Deep pick: best fit to an open gap if available, else highest-ranked overall
     if profile.daily.deep_count > 0:
         deep_entry = _pick_first(lambda c: c.lane == "gap") or ranked_entries[0]
         selected.append(deep_entry)
         used_ids.add(deep_entry[0].paper_id)
         used_lanes.add(deep_entry[0].lane)
 
-    # 2. Remaining slots (skims + any extra deep): enforce non-gap, quant share, and lane diversity
     while len(selected) < total_needed and len(used_ids) < len(ranked_entries):
         slots_left = total_needed - len(selected)
         has_non_gap = any(c.lane != "gap" for c, _, _ in selected)
@@ -277,7 +284,7 @@ def rank_and_select(
     llm_client: GeminiClient | None = None,
     now: datetime | None = None,
 ) -> RankingResult:
-    """Pre-filter, rank with Gemini (dropping hallucinated IDs) or fallback heuristic, and select picks."""
+    """Pre-filter, rank with Gemini (dropping hallucinated IDs) or fallback, and select picks."""
     bounded = prefilter_candidates(candidates, profile, max_candidates=40, now=now)
     if not bounded:
         return RankingResult(picks=[], llm_used=False, llm_degraded=False, notes=["No candidates"])
@@ -292,7 +299,9 @@ def rank_and_select(
     if llm_client is not None:
         prompt = _build_ranking_prompt(bounded, profile, open_gaps, notes_summary)
         try:
-            raw_ranked = llm_client.complete_json(prompt, _validate_ranking_response, use_lite=False)
+            raw_ranked = llm_client.complete_json(
+                prompt, _validate_ranking_response, use_lite=False
+            )
             seen_ids: set[str] = set()
             for item in raw_ranked:
                 pid = item["id"]
@@ -306,11 +315,14 @@ def rank_and_select(
 
             if ranked_entries:
                 llm_used = True
-                # Append any remaining valid candidates at the tail using heuristic order
                 for cand in bounded:
                     if cand.paper_id not in seen_ids:
                         ranked_entries.append(
-                            (cand, heuristic_score(cand, profile, now=now), _default_why_picked(cand, open_gaps))
+                            (
+                                cand,
+                                heuristic_score(cand, profile, now=now),
+                                _default_why_picked(cand, open_gaps),
+                            )
                         )
             else:
                 llm_degraded = True

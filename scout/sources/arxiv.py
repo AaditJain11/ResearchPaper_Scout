@@ -6,8 +6,8 @@ import re
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
-from typing import Callable
+from collections.abc import Callable
+from datetime import UTC, datetime
 
 import requests
 
@@ -177,16 +177,14 @@ class ArxivClient:
         )
         candidates = parse_arxiv_feed(xml_text, lane=lane)
 
-        ref_now = now or datetime.now(timezone.utc)
+        ref_now = now or datetime.now(UTC)
         filtered: list[Candidate] = []
         kw_lower = [k.lower() for k in (keywords or []) if k.strip()]
 
         for cand in candidates:
             if cand.published:
                 try:
-                    pub_dt = datetime.strptime(cand.published, "%Y-%m-%d").replace(
-                        tzinfo=timezone.utc
-                    )
+                    pub_dt = datetime.strptime(cand.published, "%Y-%m-%d").replace(tzinfo=UTC)
                     if (ref_now - pub_dt).days > days:
                         continue
                 except ValueError:

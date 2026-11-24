@@ -184,7 +184,9 @@ class GitHubClient:
             timeout=20,
         )
         if resp.status_code >= 400:
-            raise GitHubError(f"Failed to list issues (HTTP {resp.status_code}): {resp.text[:300]}")
+            raise GitHubError(
+                f"Failed to list issues (HTTP {resp.status_code}): {resp.text[:300]}"
+            )
         return [item for item in resp.json() if "pull_request" not in item]
 
     def create_issue(self, title: str, body: str, labels: list[str]) -> dict[str, Any]:
@@ -199,6 +201,49 @@ class GitHubClient:
         if resp.status_code not in (200, 201):
             raise GitHubError(
                 f"Failed to create issue '{title}' (HTTP {resp.status_code}): {resp.text[:300]}"
+            )
+        return resp.json()
+
+    def add_comment(self, issue_number: int, body: str) -> dict[str, Any]:
+        """Post a comment on an issue."""
+        resp = self.session.post(
+            f"{GITHUB_API_BASE}/repos/{self.repo}/issues/{issue_number}/comments",
+            headers=self._headers,
+            json={"body": body},
+            timeout=20,
+        )
+        if resp.status_code not in (200, 201):
+            raise GitHubError(
+                f"Failed to comment on #{issue_number} (HTTP {resp.status_code}): {resp.text[:300]}"
+            )
+        return resp.json()
+
+    def add_labels(self, issue_number: int, labels: list[str]) -> list[dict[str, Any]]:
+        """Add labels to an existing issue."""
+        self.ensure_labels(labels)
+        resp = self.session.post(
+            f"{GITHUB_API_BASE}/repos/{self.repo}/issues/{issue_number}/labels",
+            headers=self._headers,
+            json={"labels": labels},
+            timeout=20,
+        )
+        if resp.status_code not in (200, 201):
+            raise GitHubError(
+                f"Failed to label #{issue_number} (HTTP {resp.status_code}): {resp.text[:300]}"
+            )
+        return resp.json()
+
+    def close_issue(self, issue_number: int) -> dict[str, Any]:
+        """Close an issue."""
+        resp = self.session.patch(
+            f"{GITHUB_API_BASE}/repos/{self.repo}/issues/{issue_number}",
+            headers=self._headers,
+            json={"state": "closed"},
+            timeout=20,
+        )
+        if resp.status_code != 200:
+            raise GitHubError(
+                f"Failed to close #{issue_number} (HTTP {resp.status_code}): {resp.text[:300]}"
             )
         return resp.json()
 
@@ -251,8 +296,9 @@ def open_error_issue(
     details: str,
 ) -> dict[str, Any]:
     """FR-CFG-3 / FR-CAND-8: open a `scout-error` issue with diagnostic details."""
-    body = (
-        "Scout encountered a run error:\n\n"
-        f"```\n{details[:4000]}\n```\n"
+    body = f"Scout encountered a run error:\n\n```\n{details[:4000]}\n```\n"
+    return gh_client.create_issue(
+        title=f"[scout-error] {title}",
+        body=body,
+        labels=["scout", "scout-error"],
     )
-    return gh_client.create_issue(title=f"[scout-error] {title}", body=body, labels=["scout", "scout-error"])

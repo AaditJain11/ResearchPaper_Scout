@@ -12,9 +12,9 @@ from unittest.mock import MagicMock
 
 import yaml
 
+from scout.candidates import build_gap_lane
 from scout.config import load_profile
 from scout.llm import GeminiClient
-from scout.candidates import build_gap_lane
 from scout.notes import handle_issue_comment_event, parse_headings
 from scout.sources.arxiv import ArxivClient
 from scout.sources.s2 import SemanticScholarClient

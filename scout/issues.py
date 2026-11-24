@@ -89,8 +89,9 @@ def render_pick_issue_body(
     profile: ProfileConfig,
     open_gaps: list[dict[str, Any]],
     notes_summary: str = "",
+    stale_gaps: list[dict[str, Any]] | None = None,
 ) -> str:
-    """FR-ISS-2, FR-ISS-3, FR-ISS-4: render full markdown body for a pick issue."""
+    """FR-ISS-2, FR-ISS-3, FR-ISS-4, FR-GAP-4: render full markdown body for a pick issue."""
     cand = pick.candidate
     meta = build_issue_metadata(pick, pick_date, profile)
     authors_str = ", ".join(cand.authors[:6]) + (" et al." if len(cand.authors) > 6 else "")
@@ -106,6 +107,15 @@ def render_pick_issue_body(
         )
     else:
         gaps_md = "_None directly linked (breadth / discovery pick)._"
+
+    stale_section = ""
+    if stale_gaps:
+        stale_lines = "\n".join(
+            f"- **{g.get('id')}** ({g.get('concept', '')}, opened {g.get('created', '')}) — "
+            f"reply `/boost {g.get('id')}` or `/drop {g.get('id')}`"
+            for g in stale_gaps[:5]
+        )
+        stale_section = f"\n\n### Stale Gaps (21+ days)\n\n{stale_lines}"
 
     prompt_pack = build_chat_prompt_pack(pick, open_gaps, notes_summary=notes_summary)
     meta_json = json.dumps(meta, ensure_ascii=False, separators=(",", ":"))
@@ -125,7 +135,8 @@ def render_pick_issue_body(
         "### Abstract\n\n"
         f"{cand.abstract or '_No abstract provided._'}\n\n"
         "### Related Open Gaps\n\n"
-        f"{gaps_md}\n\n"
+        f"{gaps_md}"
+        f"{stale_section}\n\n"
         f"{prompt_pack}\n\n"
         "### Reply Template\n\n"
         "Reply with your reflection (or `skip`, `later`, or `no gaps`):\n\n"
@@ -255,6 +266,7 @@ def create_pick_issues_idempotent(
     open_gaps: list[dict[str, Any]],
     gh_client: GitHubClient,
     notes_summary: str = "",
+    stale_gaps: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """FR-ISS-5: create pick issues, skipping any (pick_date, paper_id) already posted."""
     existing = gh_client.list_scout_issues(state="all", per_page=100)
@@ -268,7 +280,7 @@ def create_pick_issues_idempotent(
     skipped_ids: list[str] = []
     today_str = pick_date.isoformat()
 
-    for pick in picks:
+    for idx, pick in enumerate(picks):
         key = (today_str, pick.candidate.paper_id)
         if key in existing_keys:
             skipped_ids.append(pick.candidate.paper_id)
@@ -281,6 +293,7 @@ def create_pick_issues_idempotent(
             profile=profile,
             open_gaps=open_gaps,
             notes_summary=notes_summary,
+            stale_gaps=stale_gaps if idx == 0 else None,
         )
         labels = build_issue_labels(pick)
         issue = gh_client.create_issue(title=title, body=body, labels=labels)

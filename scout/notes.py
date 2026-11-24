@@ -1,4 +1,4 @@
-"""Reflection intake: comment parser, shortcuts, verbatim note writer, and event handler (M4)."""
+"""Reflection intake, M5 gap extraction/resolution, edit reconciliation, and slash commands."""
 
 from __future__ import annotations
 
@@ -15,6 +15,12 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from scout.config import ProfileConfig, load_profile
+from scout.gaps import (
+    check_gap_resolutions,
+    handle_gap_slash_command,
+    parse_gap_bullets,
+    reconcile_gaps_for_note,
+)
 from scout.issues import GitHubClient, parse_issue_metadata
 from scout.llm import GeminiClient, LLMError, wrap_untrusted_text
 from scout.store import read_json, write_json_atomic
@@ -57,7 +63,7 @@ class SlashCommand:
 
 @dataclass
 class CommentOutcome:
-    action: str  # ignored, slash_stub, skip, later, note_saved, note_updated
+    action: str  # ignored, slash_cmd, slash_stub, skip, later, note_saved, note_updated
     note_path: str | None = None
     confirmation: str | None = None
     gaps_pending_extraction: bool = False
@@ -330,12 +336,11 @@ def handle_issue_comment_event(
     llm_client: GeminiClient | None = None,
     now: datetime | None = None,
 ) -> CommentOutcome:
-    """Process a GitHub `issue_comment` event (created or edited) per PRD 8.5 and Sec 20."""
+    """Process a GitHub `issue_comment` event (created or edited) per PRD 8.5, 8.6, and Sec 20."""
     issue = event.get("issue") or {}
     comment = event.get("comment") or {}
     action = str(event.get("action") or "created")
 
-    # Security guard: ignore PRs, bots, and anyone other than owner_github_username
     if "pull_request" in issue:
         return CommentOutcome(action="ignored")
     user = comment.get("user") or {}
@@ -352,19 +357,30 @@ def handle_issue_comment_event(
     issue_number = int(issue.get("number") or 0)
     issue_state = str(issue.get("state") or "open").lower()
     raw_body = str(comment.get("body") or "")
+    gaps_path = repo_root / "gaps.json"
 
     # A1: Slash commands accepted on ANY `scout`-labeled issue (open or closed)
     slash = parse_slash_command(raw_body)
     if slash is not None and "scout" in labels:
-        milestone = "M6" if slash.name == "promote" else "M5"
-        msg = (
-            f"Recognized `/{slash.name}` command"
-            + (f" (`{slash.args}`)" if slash.args else "")
-            + f". Execution will be enabled in {milestone}."
-        )
+        if slash.name == "promote":
+            msg = (
+                "Recognized `/promote`"
+                + (f" (`{slash.args}`)" if slash.args else "")
+                + ". Execution will be enabled in M6."
+            )
+            if gh_client is not None:
+                gh_client.add_comment(issue_number, msg)
+            return CommentOutcome(action="slash_stub", confirmation=msg)
+
+        gaps = read_json(gaps_path, default=[])
+        if not isinstance(gaps, list):
+            gaps = []
+        changed, msg = handle_gap_slash_command(slash.name, slash.args, gaps)
+        if changed:
+            write_json_atomic(gaps_path, gaps)
         if gh_client is not None:
             gh_client.add_comment(issue_number, msg)
-        return CommentOutcome(action="slash_stub", confirmation=msg)
+        return CommentOutcome(action="slash_cmd", confirmation=msg)
 
     # Note saving / pick shortcuts restricted to OPEN issues labeled `pick`
     if issue_state != "open" or "pick" not in labels:
@@ -407,7 +423,6 @@ def handle_issue_comment_event(
             gh_client.close_issue(issue_number)
         return CommentOutcome(action="later", confirmation=msg)
 
-    # Determine target note path (keyed by issue_number + paper_id for edits)
     existing_note = find_existing_note(notes_dir, issue_number, paper_id)
     is_update = existing_note is not None or action == "edited"
     if existing_note is not None:
@@ -417,7 +432,7 @@ def handle_issue_comment_event(
         note_path = notes_dir / f"{today_str}-{safe_id}.md"
     rel_note_path = note_path.relative_to(repo_root).as_posix()
 
-    # A2: standalone "no gaps"
+    # A2: standalone "no gaps" (skips resolution check)
     if shortcut == "no gaps":
         content = render_note_markdown(
             meta,
@@ -449,81 +464,140 @@ def handle_issue_comment_event(
     parsed = parse_headings(raw_body)
     trailing_cleaned, trailing_no_gaps = strip_trailing_no_gaps(raw_body)
 
+    understood_text = ""
+    gaps_text = ""
+    understood_empty = False
+    gaps_pending = False
+    prose_no_gaps = False
+
     if parsed is not None:
+        understood_text = parsed.understood
+        gaps_text = parsed.gaps_text
+        understood_empty = parsed.understood_empty
+        prose_no_gaps = parsed.no_gaps_explicit or not parsed.gaps_text.strip()
         initial_md = render_note_markdown(
             meta,
             issue_number=issue_number,
             date_read=today_str,
-            understood=parsed.understood,
-            gaps_text=parsed.gaps_text,
-            understood_empty=parsed.understood_empty,
-            gaps_pending_extraction=False,
+            understood=understood_text,
+            gaps_text=gaps_text,
+            understood_empty=understood_empty,
+            gaps_pending_extraction=bool(parse_gap_bullets(gaps_text)),
         )
         _write_text_atomic(note_path, initial_md)
-        gaps_pending = False
-        prose_no_gaps = parsed.no_gaps_explicit or not parsed.gaps_text.strip()
     elif trailing_no_gaps:
+        understood_text = trailing_cleaned.strip()
+        gaps_text = ""
+        prose_no_gaps = True
         initial_md = render_note_markdown(
             meta,
             issue_number=issue_number,
             date_read=today_str,
-            understood=trailing_cleaned.strip(),
+            understood=understood_text,
             gaps_text="",
             understood_empty=False,
             gaps_pending_extraction=False,
         )
         _write_text_atomic(note_path, initial_md)
-        gaps_pending = False
-        prose_no_gaps = True
     else:
-        # Step 1: persist verbatim text immediately BEFORE invoking LLM
+        understood_text = raw_body.strip()
         verbatim_md = render_note_markdown(
             meta,
             issue_number=issue_number,
             date_read=today_str,
-            understood=raw_body.strip(),
+            understood=understood_text,
             gaps_text="",
             understood_empty=False,
             gaps_pending_extraction=True,
         )
         _write_text_atomic(note_path, verbatim_md)
-
-        # Step 2: attempt unstructured split with gemini-3.5-flash-lite
         gaps_pending = True
-        prose_no_gaps = False
         if llm_client is not None:
             try:
                 split_res = split_unstructured_with_llm(raw_body, llm_client)
-                final_md = render_note_markdown(
-                    meta,
-                    issue_number=issue_number,
-                    date_read=today_str,
-                    understood=split_res.understood,
-                    gaps_text=split_res.gaps_text,
-                    understood_empty=split_res.understood_empty,
-                    gaps_pending_extraction=False,
-                )
-                _write_text_atomic(note_path, final_md)
+                understood_text = split_res.understood
+                gaps_text = split_res.gaps_text
+                understood_empty = split_res.understood_empty
                 gaps_pending = False
-                prose_no_gaps = not split_res.gaps_text.strip()
+                prose_no_gaps = not gaps_text.strip()
             except LLMError:
                 gaps_pending = True
+
+    # M5: Gap extraction, edit reconciliation, and resolution check
+    gaps = read_json(gaps_path, default=[])
+    if not isinstance(gaps, list):
+        gaps = []
+
+    note_context = f"{meta.get('title', '')} ({paper_id})"
+    ext_outcome = reconcile_gaps_for_note(
+        gaps,
+        source_note=rel_note_path,
+        gaps_text=gaps_text,
+        note_context=note_context,
+        created_date=today_str,
+        llm_client=llm_client if not gaps_pending else None,
+    )
+    if ext_outcome.pending_extraction:
+        gaps_pending = True
+
+    res_outcome = check_gap_resolutions(
+        gaps,
+        understood_text=understood_text,
+        note_path=rel_note_path,
+        understood_empty=understood_empty,
+        llm_client=llm_client,
+    )
+
+    # Save updated gaps.json atomically and rewrite note with final front matter
+    if ext_outcome.created_ids or ext_outcome.dropped_ids or res_outcome.addressed_ids:
+        write_json_atomic(gaps_path, gaps)
+
+    active_note_gap_ids = [
+        str(g["id"])
+        for g in gaps
+        if g.get("source_note") == rel_note_path and g.get("status") != "dropped_by_edit"
+    ]
+    final_md = render_note_markdown(
+        meta,
+        issue_number=issue_number,
+        date_read=today_str,
+        understood=understood_text,
+        gaps_text=gaps_text,
+        understood_empty=understood_empty,
+        gaps_pending_extraction=gaps_pending,
+        gaps_created=active_note_gap_ids,
+        gaps_addressed=res_outcome.addressed_ids,
+    )
+    _write_text_atomic(note_path, final_md)
 
     _upsert_seen(seen_path, paper_id, "read", today_str, lane)
     if not is_update:
         _increment_stat(stats_path, today_str, "notes")
 
     verb = "Updated" if is_update else "Saved"
-    extra = ""
+    notes_extra: list[str] = []
     if gaps_pending:
-        extra = (
-            " (LLM split unavailable — verbatim text saved with "
-            "`gaps_pending_extraction: true`.)"
+        notes_extra.append(
+            "LLM extraction pending — verbatim text saved with `gaps_pending_extraction: true`."
         )
-    elif prose_no_gaps:
-        extra = " (Treated as Understood with no gaps.)"
+    elif prose_no_gaps and not ext_outcome.created_ids:
+        notes_extra.append("Treated as Understood with no gaps.")
+    if ext_outcome.truncated_count > 0:
+        notes_extra.append(
+            "Capped at 5 new gaps per note "
+            f"({ext_outcome.truncated_count} extra bullet(s) ignored)."
+        )
+    for mid in res_outcome.medium_ids:
+        notes_extra.append(
+            f"Possible resolution of gap `{mid}`. Reply `/resolve {mid}` to confirm."
+        )
 
-    msg = f"{verb} note to `{rel_note_path}` — 0 new gaps, 0 gaps addressed.{extra}"
+    suffix = (" " + " ".join(notes_extra)) if notes_extra else ""
+    msg = (
+        f"{verb} note to `{rel_note_path}` — "
+        f"{len(ext_outcome.created_ids)} new gap(s), "
+        f"{len(res_outcome.addressed_ids)} gap(s) addressed.{suffix}"
+    )
     if gh_client is not None:
         gh_client.add_comment(issue_number, msg)
         gh_client.close_issue(issue_number)

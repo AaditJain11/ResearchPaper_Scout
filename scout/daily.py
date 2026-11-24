@@ -1,4 +1,4 @@
-"""Daily Scout orchestrator (M3): gather -> rank -> create issues -> log run."""
+"""Daily Scout orchestrator (M5): retry pending -> stale -> gather (+gap lane) -> rank -> issues."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from scout.candidates import gather_candidates
 from scout.config import ConfigError, load_profile
+from scout.gaps import mark_stale_gaps, retry_pending_extractions
 from scout.issues import (
     GitHubClient,
     build_issue_title,
@@ -91,30 +92,6 @@ def main(argv: list[str] | None = None) -> int:
     today_date = now_local.date()
     today_str = today_date.isoformat()
 
-    gaps = read_json("gaps.json", default=[])
-    seen = read_json("seen.json", default=[])
-    queue = read_json("queue.json", default=[])
-
-    arxiv_client = ArxivClient()
-    s2_client = SemanticScholarClient(api_key=os.environ.get("S2_API_KEY"))
-
-    gather_res = gather_candidates(
-        profile=profile,
-        seen_records=seen,
-        queue_records=queue,
-        arxiv_client=arxiv_client,
-        s2_client=s2_client,
-        notes_dir="notes",
-        now=now_local,
-    )
-
-    if not gather_res.candidates:
-        msg = f"No candidates gathered on {today_str}. Failures: {gather_res.failures}"
-        print(msg, file=sys.stderr)
-        if gh_client is not None and gather_res.failures:
-            open_error_issue(gh_client, f"No candidates on {today_str}", msg)
-        return 1 if gather_res.failures else 0
-
     llm_client: GeminiClient | None = None
     gemini_key = os.environ.get("GEMINI_API_KEY")
     model_check_error: str | None = None
@@ -130,6 +107,46 @@ def main(argv: list[str] | None = None) -> int:
                 open_error_issue(gh_client, "Gemini model check failed", str(exc))
             return 1
 
+    # M5: retry pending extractions first (skipped in dry-run to avoid mutating repo)
+    retried_notes: list[str] = []
+    if not args.dry_run:
+        retried_notes = retry_pending_extractions(
+            notes_dir=Path("notes"),
+            gaps_path=Path("gaps.json"),
+            llm_client=llm_client,
+            today=today_date,
+        )
+
+    gaps = read_json("gaps.json", default=[])
+    if not isinstance(gaps, list):
+        gaps = []
+    seen = read_json("seen.json", default=[])
+    queue = read_json("queue.json", default=[])
+
+    # M5: mark 21+ day open gaps as stale
+    stale_gaps = mark_stale_gaps(gaps, today_date)
+
+    arxiv_client = ArxivClient()
+    s2_client = SemanticScholarClient(api_key=os.environ.get("S2_API_KEY"))
+
+    gather_res = gather_candidates(
+        profile=profile,
+        seen_records=seen,
+        queue_records=queue,
+        arxiv_client=arxiv_client,
+        s2_client=s2_client,
+        notes_dir="notes",
+        now=now_local,
+        gaps=gaps,
+    )
+
+    if not gather_res.candidates:
+        msg = f"No candidates gathered on {today_str}. Failures: {gather_res.failures}"
+        print(msg, file=sys.stderr)
+        if gh_client is not None and gather_res.failures:
+            open_error_issue(gh_client, f"No candidates on {today_str}", msg)
+        return 1 if gather_res.failures else 0
+
     notes_summary = _recent_note_titles(Path("notes"))
     ranking = rank_and_select(
         candidates=gather_res.candidates,
@@ -140,10 +157,25 @@ def main(argv: list[str] | None = None) -> int:
         now=now_local,
     )
 
+    # M5: record picks_triggered on gaps that produced a selected pick
+    gaps_by_id = {str(g.get("id")): g for g in gaps}
+    for pick in ranking.picks:
+        if pick.candidate.lane == "gap" and pick.candidate.triggered_by:
+            gap = gaps_by_id.get(pick.candidate.triggered_by)
+            if gap is not None:
+                triggered = list(gap.get("picks_triggered") or [])
+                if pick.candidate.paper_id not in triggered:
+                    triggered.append(pick.candidate.paper_id)
+                gap["picks_triggered"] = triggered
+                gap["boosted"] = False
+
     run_log: dict[str, Any] = {
         "date": today_str,
         "dry_run": args.dry_run,
         "models": {"ranker": profile.llm.model, "lite": profile.llm.lite_model},
+        "retried_pending_notes": retried_notes,
+        "gaps_searched": gather_res.gaps_searched,
+        "stale_gap_ids": [g.get("id") for g in stale_gaps],
         "total_candidates": len(gather_res.candidates),
         "lane_counts": gather_res.lane_counts,
         "s2_calls_used": gather_res.s2_calls_used,
@@ -160,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
                 "role": p.role,
                 "paper_id": p.candidate.paper_id,
                 "lane": p.candidate.lane,
+                "triggered_by": p.candidate.triggered_by,
                 "score": p.score,
                 "title": p.candidate.title,
                 "why_picked": p.why_picked,
@@ -180,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
                 profile=profile,
                 open_gaps=gaps,
                 notes_summary=notes_summary,
+                stale_gaps=stale_gaps,
             )
             print("\n=== SAMPLE DEEP ISSUE PREVIEW ===")
             print(f"TITLE: {build_issue_title(ranking.picks[0])}\n")
@@ -200,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         open_gaps=gaps,
         gh_client=gh_client,
         notes_summary=notes_summary,
+        stale_gaps=stale_gaps,
     )
     run_log["issues_created"] = [i.get("number") for i in created]
     run_log["issues_skipped_duplicate"] = skipped
@@ -208,10 +243,14 @@ def main(argv: list[str] | None = None) -> int:
     for p in ranking.picks:
         pick_lanes[p.candidate.lane] = pick_lanes.get(p.candidate.lane, 0) + 1
 
+    write_json_atomic(Path("gaps.json"), gaps)
     write_json_atomic(Path("runs") / f"{today_str}.log.json", run_log)
     _append_daily_stats(Path("stats.json"), today_str, len(created), pick_lanes)
 
-    print(f"Created {len(created)} pick issues (skipped {len(skipped)} duplicates).")
+    print(
+        f"Created {len(created)} pick issues (skipped {len(skipped)} duplicates). "
+        f"Gaps searched: {gather_res.gaps_searched}."
+    )
     return 0
 
 

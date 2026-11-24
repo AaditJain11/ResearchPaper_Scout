@@ -32,16 +32,16 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m scout.notes
-      - name: Commit note and state updates
+      - name: Commit note, gaps, and state updates
         run: |
           git config user.name "scout-bot"
           git config user.email "scout-bot@users.noreply.github.com"
-          git add notes/ seen.json queue.json stats.json
+          git add notes/ gaps.json seen.json queue.json stats.json
           if git diff --cached --quiet; then
             echo "No state changes to commit."
             exit 0
           fi
-          git commit -m "chore(scout): save reflection note and update state"
+          git commit -m "chore(scout): save reflection note and update gaps/state"
           for i in 1 2 3; do
             if git push; then
               exit 0

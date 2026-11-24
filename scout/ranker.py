@@ -97,13 +97,17 @@ def prefilter_candidates(
 
 
 def _default_why_picked(cand: Candidate, open_gaps: list[dict[str, Any]]) -> str:
+    queue_suffix = " (from your queue)" if cand.source == "queue" else ""
     if cand.lane == "gap" and cand.triggered_by:
         for gap in open_gaps:
             if gap.get("id") == cand.triggered_by:
                 concept = gap.get("concept") or gap.get("text") or cand.triggered_by
                 created = gap.get("created") or "recently"
-                return f"Addresses your open gap '{concept}' logged on {created}."
-        return f"Matches your open gap {cand.triggered_by}."
+                return (
+                    f"Addresses your open gap '{concept}' ({cand.triggered_by}) "
+                    f"logged on {created}{queue_suffix}."
+                )
+        return f"Matches your open gap {cand.triggered_by}{queue_suffix}."
     if cand.lane == "citation" and cand.triggered_by:
         return f"Connected via citations to your recent note ({cand.triggered_by})."
     if cand.lane == "essential":
@@ -111,6 +115,28 @@ def _default_why_picked(cand: Candidate, open_gaps: list[dict[str, Any]]) -> str
             return "Weekly foundational classic outside your active gap loop."
         return "Broad field pick outside your active gap loop to keep breadth high."
     return "Fresh arXiv paper matching your configured categories and research keywords."
+
+
+def _ensure_gap_attribution(
+    cand: Candidate,
+    reason: str,
+    open_gaps: list[dict[str, Any]],
+) -> str:
+    """Guarantee gap-lane picks name the triggering gap + date and queue tag."""
+    text = reason.strip()
+    if cand.lane == "gap" and cand.triggered_by:
+        gap = next((g for g in open_gaps if g.get("id") == cand.triggered_by), None)
+        if gap is not None:
+            created = str(gap.get("created") or "")
+            concept = str(gap.get("concept") or cand.triggered_by)
+            if created and created not in text:
+                text = (
+                    f"{text.rstrip('.')} (triggered by gap "
+                    f"{cand.triggered_by} '{concept}', {created})."
+                )
+    if cand.source == "queue" and "from your queue" not in text.lower():
+        text = f"{text.rstrip('.')} (from your queue)."
+    return text
 
 
 def _build_ranking_prompt(
@@ -123,11 +149,13 @@ def _build_ranking_prompt(
         {
             "id": c.paper_id,
             "lane": c.lane,
+            "source": c.source,
             "title": c.title,
             "published": c.published,
             "citations": c.citation_count,
             "categories": c.categories[:5],
             "triggered_by": c.triggered_by,
+            "tag": "from your queue" if c.source == "queue" else None,
             "abstract": c.abstract[:1500],
         }
         for c in candidates
@@ -169,7 +197,7 @@ def _build_ranking_prompt(
         '- "score": number from 0 to 100 (higher = better fit; prioritize open gaps '
         "and high-value prerequisites)\n"
         '- "reason": one plain-language sentence explaining why this paper was picked '
-        "(cite gap concept/date if triggered by a gap)\n"
+        "(cite gap concept/date if triggered by a gap, and mention 'from your queue' if tagged)\n"
         "Sort the array from highest score to lowest."
     )
 
@@ -197,6 +225,7 @@ def _validate_ranking_response(data: Any) -> list[dict[str, Any]]:
 def _select_picks(
     ranked_entries: list[tuple[Candidate, float, str]],
     profile: ProfileConfig,
+    open_gaps: list[dict[str, Any]],
 ) -> list[Pick]:
     """Apply FR-RANK-3 & FR-RANK-4 selection rules (deep/skims, lane diversity, quant mix)."""
     total_needed = profile.daily.deep_count + profile.daily.skim_count
@@ -271,8 +300,9 @@ def _select_picks(
     for idx, (cand, score, reason) in enumerate(selected):
         role = "deep" if idx < profile.daily.deep_count else "skim"
         gap_ids = [cand.triggered_by] if cand.lane == "gap" and cand.triggered_by else []
+        final_why = _ensure_gap_attribution(cand, reason, open_gaps)
         picks.append(
-            Pick(candidate=cand, role=role, score=score, why_picked=reason, gap_ids=gap_ids)
+            Pick(candidate=cand, role=role, score=score, why_picked=final_why, gap_ids=gap_ids)
         )
     return picks
 
@@ -339,7 +369,7 @@ def rank_and_select(
         ]
         ranked_entries.sort(key=lambda item: item[1], reverse=True)
 
-    picks = _select_picks(ranked_entries, profile)
+    picks = _select_picks(ranked_entries, profile, open_gaps)
     return RankingResult(
         picks=picks,
         llm_used=llm_used,

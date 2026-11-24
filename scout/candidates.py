@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from scout.config import ProfileConfig
+from scout.gaps import select_gaps_for_lane
 from scout.models import Candidate
 from scout.sources.arxiv import ArxivClient, ArxivError
 from scout.sources.s2 import SemanticScholarClient, SemanticScholarError
@@ -25,6 +26,7 @@ class GatherResult:
     failures: list[str] = field(default_factory=list)
     s2_calls_used: int = 0
     s2_calls_skipped: int = 0
+    gaps_searched: list[str] = field(default_factory=list)
 
 
 def normalize_title(title: str) -> str:
@@ -98,7 +100,7 @@ def filter_excluded_candidates(
     profile: ProfileConfig,
     now: datetime | None = None,
 ) -> list[Candidate]:
-    """Exclude papers in seen.json (within cooldown), queue.json, or blocked lists."""
+    """Exclude papers in seen.json (within cooldown), queue.json (unless queue-pool), or blocked."""
     ref_now = now or datetime.now(UTC)
     queued_ids = {rec.get("paper_id") for rec in queue_records if rec.get("paper_id")}
     blocked_kw = [k.lower() for k in profile.blocked_keywords]
@@ -106,7 +108,7 @@ def filter_excluded_candidates(
 
     kept: list[Candidate] = []
     for cand in candidates:
-        if cand.paper_id in queued_ids:
+        if cand.paper_id in queued_ids and cand.source != "queue":
             continue
         if _is_excluded_by_seen(cand.paper_id, seen_records, ref_now):
             continue
@@ -146,6 +148,120 @@ def _recent_note_papers(notes_dir: Path, limit: int = 10) -> list[tuple[str, str
         if isinstance(pid, str) and pid.strip():
             results.append((pid.strip(), str(note_path)))
     return results
+
+
+def _queries_for_gap_strategy(gap: dict[str, Any]) -> list[str]:
+    """FR-GAP-6: order queries according to gap type (prerequisite/detail/open_question)."""
+    queries = [str(q).strip() for q in (gap.get("queries") or []) if str(q).strip()]
+    if not queries:
+        fallback = str(gap.get("concept") or gap.get("text") or "").strip()
+        return [fallback] if fallback else []
+    gap_type = str(gap.get("type") or "detail").lower()
+    if gap_type == "prerequisite" and len(queries) >= 2:
+        return [queries[1], queries[0], *queries[2:]]
+    if gap_type == "open_question" and len(queries) >= 3:
+        return [queries[2], queries[0], queries[1]]
+    return queries
+
+
+def _match_queue_pool_for_gap(
+    gap: dict[str, Any],
+    queue_records: list[dict[str, Any]],
+) -> list[Candidate]:
+    """A3: match queued papers whose title/abstract aligns with an open gap's concept."""
+    concept = str(gap.get("concept") or "").strip().lower()
+    tokens = [t for t in _NON_ALNUM_RE.split(concept) if len(t) >= 3]
+    if not tokens:
+        return []
+
+    matched: list[Candidate] = []
+    for rec in queue_records:
+        pid = str(rec.get("paper_id") or "").strip()
+        title = str(rec.get("title") or "").strip()
+        abstract = str(rec.get("abstract") or "").strip()
+        if not pid or not title:
+            continue
+        haystack = f"{title} {abstract}".lower()
+        hits = sum(1 for tok in tokens if tok in haystack)
+        if hits >= max(1, min(2, len(tokens))):
+            matched.append(
+                Candidate(
+                    paper_id=pid,
+                    source="queue",
+                    title=title,
+                    authors=list(rec.get("authors") or []),
+                    abstract=abstract,
+                    published=str(rec.get("queued_date") or ""),
+                    venue="from your queue",
+                    citation_count=int(rec.get("citation_count") or 0),
+                    url=str(rec.get("url") or ""),
+                    categories=list(rec.get("categories") or []),
+                    lane="gap",
+                    triggered_by=str(gap.get("id") or ""),
+                    tldr="from your queue",
+                )
+            )
+    return matched
+
+
+def build_gap_lane(
+    gaps: list[dict[str, Any]],
+    queue_records: list[dict[str, Any]],
+    arxiv_client: ArxivClient,
+    s2_client: SemanticScholarClient,
+    *,
+    max_gaps: int,
+    now: datetime | None = None,
+    failures: list[str] | None = None,
+) -> tuple[list[Candidate], list[str]]:
+    """FR-CAND-3, FR-GAP-5/6, A3, A4: search arXiv always + S2 if available + queue pool."""
+    ref_now = now or datetime.now(UTC)
+    selected = select_gaps_for_lane(gaps, max_gaps=max_gaps)
+    if not selected:
+        return [], []
+
+    all_candidates: list[Candidate] = []
+    searched_ids: list[str] = []
+
+    for gap in selected:
+        gid = str(gap["id"])
+        gap_type = str(gap.get("type") or "detail").lower()
+        ordered_queries = _queries_for_gap_strategy(gap)
+        per_gap: list[Candidate] = []
+
+        # A3: queue pool candidates matching this gap's concept
+        per_gap.extend(_match_queue_pool_for_gap(gap, queue_records))
+
+        # A4: ALWAYS run arXiv search for each selected gap
+        for query in ordered_queries[:2]:
+            try:
+                per_gap.extend(
+                    arxiv_client.search_query(query, max_results=5, lane="gap", triggered_by=gid)
+                )
+            except ArxivError as exc:
+                if failures is not None:
+                    failures.append(f"gap {gid} (arXiv): {exc}")
+
+        # S2 search only if available (graceful fallback on any S2 error)
+        s2_kwargs: dict[str, Any] = {"limit": 5, "lane": "gap", "triggered_by": gid}
+        if gap_type == "prerequisite":
+            s2_kwargs["min_citation_count"] = 20
+        elif gap_type == "open_question":
+            s2_kwargs["year"] = f"{ref_now.year - 1}-{ref_now.year}"
+
+        for query in ordered_queries[:2]:
+            try:
+                per_gap.extend(s2_client.search_papers(query, **s2_kwargs))
+            except SemanticScholarError as exc:
+                if failures is not None:
+                    failures.append(f"gap {gid} (S2 skipped, arXiv kept): {exc}")
+                break
+
+        gap["times_searched"] = int(gap.get("times_searched") or 0) + 1
+        searched_ids.append(gid)
+        all_candidates.extend(deduplicate_candidates(per_gap)[:10])
+
+    return all_candidates, searched_ids
 
 
 def build_niche_lane(
@@ -248,24 +364,43 @@ def gather_candidates(
     s2_client: SemanticScholarClient,
     notes_dir: str | Path = "notes",
     now: datetime | None = None,
+    gaps: list[dict[str, Any]] | None = None,
 ) -> GatherResult:
     """Gather, deduplicate, and filter candidates across lanes with graceful degradation."""
     ref_now = now or datetime.now(UTC)
     raw_candidates: list[Candidate] = []
     failures: list[str] = []
+    gaps_searched: list[str] = []
 
+    # 1. Gap lane (T1: max 3 gaps without S2_API_KEY, 5 with)
+    if gaps:
+        max_gaps = 5 if s2_client.api_key else 3
+        gap_cands, gaps_searched = build_gap_lane(
+            gaps,
+            queue_records,
+            arxiv_client,
+            s2_client,
+            max_gaps=max_gaps,
+            now=ref_now,
+            failures=failures,
+        )
+        raw_candidates.extend(gap_cands)
+
+    # 2. Niche-fresh lane (arXiv)
     try:
         niche = build_niche_lane(profile, arxiv_client, now=ref_now, days=7)
         raw_candidates.extend(niche)
     except ArxivError as exc:
         failures.append(f"niche (arXiv): {exc}")
 
+    # 3. Citation lane (Semantic Scholar)
     try:
         citation = build_citation_lane(Path(notes_dir), s2_client)
         raw_candidates.extend(citation)
     except SemanticScholarError as exc:
         failures.append(f"citation (S2): {exc}")
 
+    # 4. Essentials lane (S2 with arXiv fallback)
     try:
         essentials = build_essentials_lane(
             profile, s2_client, arxiv_client, now=ref_now, failures=failures
@@ -307,4 +442,5 @@ def gather_candidates(
         failures=failures,
         s2_calls_used=s2_client.calls_used,
         s2_calls_skipped=s2_client.calls_skipped,
+        gaps_searched=gaps_searched,
     )

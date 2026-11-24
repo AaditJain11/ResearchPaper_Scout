@@ -15,7 +15,7 @@ import yaml
 from scout.config import load_profile
 from scout.llm import GeminiClient
 from scout.notes import handle_issue_comment_event, parse_headings
-from scout.store import read_json
+from scout.store import read_json, write_json_atomic
 
 SAMPLE_META = {
     "paper_id": "arxiv:2611.27919",
@@ -61,6 +61,15 @@ def _make_event(
     }
 
 
+def _mock_llm_resp(payload: Any) -> MagicMock:
+    resp = MagicMock(status_code=200)
+    resp.raise_for_status = MagicMock()
+    resp.json.return_value = {
+        "candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]
+    }
+    return resp
+
+
 def _read_front_matter(path: Path) -> tuple[dict[str, Any], str]:
     text = path.read_text(encoding="utf-8")
     _, fm_raw, body = text.split("---", 2)
@@ -83,15 +92,30 @@ class TestNotes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             gh = MagicMock()
+            session = MagicMock()
+            session.post.side_effect = [
+                _mock_llm_resp(
+                    {
+                        "text": "How off-policy proof works",
+                        "concept": "off-policy proof",
+                        "type": "detail",
+                        "queries": ["off-policy proof", "off-policy RL tutorial", "why off-policy"],
+                    }
+                ),
+                _mock_llm_resp([]),
+            ]
+            llm = GeminiClient(api_key="AQ.test", config=self.profile.llm, session=session)
+
             event = _make_event("## Understood\n- Eigenfunctions\n\n## Gaps\n- Off-policy proof")
             out = handle_issue_comment_event(
-                event, self.profile, repo_root=root, gh_client=gh, now=self.now
+                event, self.profile, repo_root=root, gh_client=gh, llm_client=llm, now=self.now
             )
             self.assertEqual(out.action, "note_saved")
             self.assertEqual(out.note_path, "notes/2026-11-24-2611.27919.md")
             fm, body = _read_front_matter(root / out.note_path)
             self.assertEqual(fm["paper_id"], "arxiv:2611.27919")
             self.assertEqual(fm["issue_number"], 1)
+            self.assertEqual(fm["gaps_created"], ["g_1"])
             self.assertFalse(fm["gaps_pending_extraction"])
             self.assertIn("Eigenfunctions", body)
             self.assertIn("Off-policy proof", body)
@@ -106,28 +130,24 @@ class TestNotes(unittest.TestCase):
     def test_missing_headings_uses_lite_llm_and_splits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            resp = MagicMock(status_code=200)
-            resp.raise_for_status = MagicMock()
-            resp.json.return_value = {
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [
-                                {
-                                    "text": json.dumps(
-                                        {
-                                            "understood": "I got the successor features intuition.",
-                                            "gaps": ["How is spectral norm bounded?"],
-                                        }
-                                    )
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
             session = MagicMock()
-            session.post.return_value = resp
+            session.post.side_effect = [
+                _mock_llm_resp(
+                    {
+                        "understood": "I got the successor features intuition.",
+                        "gaps": ["How is spectral norm bounded?"],
+                    }
+                ),
+                _mock_llm_resp(
+                    {
+                        "text": "How spectral norm is bounded",
+                        "concept": "spectral norm bound",
+                        "type": "detail",
+                        "queries": ["spectral norm bound", "spectral RL tutorial", "why bound"],
+                    }
+                ),
+                _mock_llm_resp([]),
+            ]
             llm = GeminiClient(api_key="AQ.test", config=self.profile.llm, session=session)
 
             event = _make_event(
@@ -141,7 +161,7 @@ class TestNotes(unittest.TestCase):
             fm, body = _read_front_matter(root / out.note_path)
             self.assertFalse(fm["gaps_pending_extraction"])
             self.assertIn("spectral norm bounded", body)
-            called_url = session.post.call_args[0][0]
+            called_url = session.post.call_args_list[0][0][0]
             self.assertIn("gemini-3.5-flash-lite", called_url)
 
     def test_missing_headings_saves_verbatim_when_llm_fails(self) -> None:
@@ -169,21 +189,8 @@ class TestNotes(unittest.TestCase):
     def test_prose_only_no_gap_language(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            resp = MagicMock(status_code=200)
-            resp.raise_for_status = MagicMock()
-            resp.json.return_value = {
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [
-                                {"text": json.dumps({"understood": "Clear paper.", "gaps": []})}
-                            ]
-                        }
-                    }
-                ]
-            }
             session = MagicMock()
-            session.post.return_value = resp
+            session.post.return_value = _mock_llm_resp({"understood": "Clear paper.", "gaps": []})
             llm = GeminiClient(api_key="AQ.test", config=self.profile.llm, session=session)
 
             out = handle_issue_comment_event(
@@ -303,21 +310,35 @@ class TestNotes(unittest.TestCase):
             self.assertNotIn("V1 text", text)
             self.assertEqual(read_json(root / "stats.json")[0]["notes"], 1)
 
-    def test_slash_command_on_closed_scout_issue_stubbed(self) -> None:
+    def test_slash_commands_on_closed_scout_issue(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            write_json_atomic(
+                root / "gaps.json",
+                [{"id": "g_12", "concept": "InfoNCE", "status": "open"}],
+            )
             gh = MagicMock()
-            ev = _make_event(
+            ev_resolve = _make_event(
                 "/resolve g_12",
                 issue_state="closed",
                 labels=["scout", "pick"],
             )
             out = handle_issue_comment_event(
-                ev, self.profile, repo_root=root, gh_client=gh, now=self.now
+                ev_resolve, self.profile, repo_root=root, gh_client=gh, now=self.now
             )
-            self.assertEqual(out.action, "slash_stub")
-            self.assertIn("M5", out.confirmation or "")
-            gh.add_comment.assert_called_once()
+            self.assertEqual(out.action, "slash_cmd")
+            self.assertEqual(read_json(root / "gaps.json")[0]["status"], "addressed")
+
+            ev_promote = _make_event(
+                "/promote arxiv:2611.27919",
+                issue_state="closed",
+                labels=["scout", "pick"],
+            )
+            out_p = handle_issue_comment_event(
+                ev_promote, self.profile, repo_root=root, gh_client=gh, now=self.now
+            )
+            self.assertEqual(out_p.action, "slash_stub")
+            self.assertIn("M6", out_p.confirmation or "")
             gh.close_issue.assert_not_called()
 
 

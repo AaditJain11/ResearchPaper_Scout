@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from scout.candidates import (
+    build_essentials_lane,
     deduplicate_candidates,
     filter_excluded_candidates,
     gather_candidates,
@@ -121,6 +122,36 @@ class TestCandidates(unittest.TestCase):
         self.assertGreaterEqual(len(result.candidates), 2)
         self.assertTrue(any("citation (S2)" in f for f in result.failures))
         self.assertIn("niche", result.lane_counts)
+
+
+
+    def test_essentials_classic_runs_sunday_only(self) -> None:
+        s2_ok = MagicMock(status_code=200)
+        s2_ok.raise_for_status = MagicMock()
+        s2_ok.json.return_value = {"data": []}
+
+        # Sunday 2026-11-22 -> trending + classic (2 S2 calls)
+        s2_sun_sess = MagicMock()
+        s2_sun_sess.get.return_value = s2_ok
+        s2_sun = SemanticScholarClient(
+            session=s2_sun_sess, min_interval_sec=0.0, sleep_fn=lambda _: None
+        )
+        arxiv = ArxivClient(session=MagicMock(), min_interval_sec=0.0, sleep_fn=lambda _: None)
+        build_essentials_lane(
+            self.profile, s2_sun, arxiv, now=datetime(2026, 11, 22, tzinfo=UTC)
+        )
+        self.assertEqual(s2_sun.calls_used, 2)
+
+        # Monday 2026-11-23 -> trending only (1 S2 call)
+        s2_mon_sess = MagicMock()
+        s2_mon_sess.get.return_value = s2_ok
+        s2_mon = SemanticScholarClient(
+            session=s2_mon_sess, min_interval_sec=0.0, sleep_fn=lambda _: None
+        )
+        build_essentials_lane(
+            self.profile, s2_mon, arxiv, now=datetime(2026, 11, 23, tzinfo=UTC)
+        )
+        self.assertEqual(s2_mon.calls_used, 1)
 
 
 if __name__ == "__main__":

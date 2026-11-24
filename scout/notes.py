@@ -286,20 +286,41 @@ def _upsert_seen(
     write_json_atomic(seen_path, seen)
 
 
-def _append_queue(queue_path: Path, meta: dict[str, Any], date_str: str) -> tuple[bool, int]:
-    """Add paper to queue.json (dedup by paper_id, soft cap 50 per FR-EXP-2)."""
+def _extract_issue_abstract(issue_body: str) -> str:
+    match = re.search(
+        r"###\s+Abstract\s*\n(.*?)(?=\n###\s+|\Z)",
+        issue_body or "",
+        re.DOTALL | re.IGNORECASE,
+    )
+    if not match:
+        return ""
+    abstract = match.group(1).strip()
+    return "" if abstract == "_No abstract provided._" else abstract
+
+
+def _append_queue(
+    queue_path: Path,
+    meta: dict[str, Any],
+    date_str: str,
+    issue_body: str = "",
+) -> tuple[bool, int]:
+    """Add paper to queue.json with same fields as add_paper.py (including abstract)."""
     queue = read_json(queue_path, default=[])
     if not isinstance(queue, list):
         queue = []
     paper_id = str(meta.get("paper_id") or "")
     if any(row.get("paper_id") == paper_id for row in queue):
         return False, len(queue)
+    abstract = str(meta.get("abstract") or "").strip() or _extract_issue_abstract(issue_body)
     queue.append(
         {
             "paper_id": paper_id,
             "title": str(meta.get("title") or ""),
             "authors": list(meta.get("authors") or []),
+            "abstract": abstract,
             "url": str(meta.get("url") or ""),
+            "categories": list(meta.get("categories") or []),
+            "citation_count": int(meta.get("citation_count") or 0),
             "lane": str(meta.get("lane") or ""),
             "queued_date": date_str,
         }
@@ -450,7 +471,9 @@ def handle_issue_comment_event(
         return CommentOutcome(action="skip", confirmation=msg)
 
     if shortcut == "later":
-        added, q_len = _append_queue(queue_path, meta, today_str)
+        added, q_len = _append_queue(
+            queue_path, meta, today_str, issue_body=str(issue.get("body") or "")
+        )
         warn = " Queue is at 50+ items — review older entries soon." if q_len >= 50 else ""
         msg = (
             f"Saved `{paper_id}` to `queue.json` (total queued: {q_len}).{warn}"

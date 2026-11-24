@@ -14,7 +14,10 @@ import yaml
 
 from scout.config import load_profile
 from scout.llm import GeminiClient
+from scout.candidates import build_gap_lane
 from scout.notes import handle_issue_comment_event, parse_headings
+from scout.sources.arxiv import ArxivClient
+from scout.sources.s2 import SemanticScholarClient
 from scout.store import read_json, write_json_atomic
 
 SAMPLE_META = {
@@ -340,6 +343,61 @@ class TestNotes(unittest.TestCase):
             self.assertEqual(out_p.action, "slash_cmd")
             self.assertIn("Unknown queued paper ID", out_p.confirmation or "")
             gh.close_issue.assert_not_called()
+
+
+
+    def test_later_stores_abstract_and_matches_gap_pool(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ev = _make_event("later")
+            ev["issue"]["body"] += (
+                "\n\n### Abstract\n\n"
+                "We analyze Bellman residual minimization for off-policy stability."
+                "\n\n### Related Open Gaps\n\nNone"
+            )
+            out = handle_issue_comment_event(ev, self.profile, repo_root=root, now=self.now)
+            self.assertEqual(out.action, "later")
+            queue = read_json(root / "queue.json")
+            self.assertIn("Bellman residual minimization", queue[0]["abstract"])
+
+            gaps = [
+                {
+                    "id": "g_1",
+                    "concept": "Bellman residual minimization",
+                    "type": "detail",
+                    "queries": ["Bellman residual"],
+                    "status": "open",
+                    "created": "2026-11-24",
+                    "times_searched": 0,
+                    "picks_triggered": [],
+                    "boosted": False,
+                }
+            ]
+            arxiv_sess = MagicMock()
+            arxiv_sess.get.return_value = MagicMock(
+                status_code=200,
+                text='<feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+            )
+            s2_sess = MagicMock()
+            s2_sess.get.return_value = MagicMock(status_code=503)
+            cands, _ = build_gap_lane(
+                gaps,
+                queue,
+                ArxivClient(session=arxiv_sess, min_interval_sec=0.0, sleep_fn=lambda _: None),
+                SemanticScholarClient(
+                    session=s2_sess, min_interval_sec=0.0, max_retries=1, sleep_fn=lambda _: None
+                ),
+                max_gaps=3,
+                now=self.now,
+            )
+            self.assertTrue(
+                any(
+                    c.paper_id == "arxiv:2611.27919"
+                    and c.source == "queue"
+                    and c.tldr == "from your queue"
+                    for c in cands
+                )
+            )
 
 
 if __name__ == "__main__":

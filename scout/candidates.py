@@ -327,7 +327,7 @@ def build_essentials_lane(
         )
         candidates.extend(trending)
 
-        if ref_now.weekday() in (0, 6):
+        if ref_now.weekday() == 6:
             classics = s2_client.search_papers(
                 query=profile.keywords[0] if profile.keywords else "representation learning",
                 limit=5,

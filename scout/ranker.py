@@ -242,15 +242,19 @@ def _select_picks(
         entry = None
         if need_non_gap and need_quant:
             entry = _pick_first(
-                lambda c, u=enforce_unique_lane: c.lane != "gap" and is_quant_candidate(c) and (not u or c.lane not in used_lanes)
+                lambda c, u=enforce_unique_lane: c.lane != "gap"
+                and is_quant_candidate(c)
+                and (not u or c.lane not in used_lanes)
             )
         if entry is None and need_non_gap:
             entry = _pick_first(
-                lambda c, u=enforce_unique_lane: c.lane != "gap" and (not u or c.lane not in used_lanes)
+                lambda c, u=enforce_unique_lane: c.lane != "gap"
+                and (not u or c.lane not in used_lanes)
             )
         if entry is None and need_quant:
             entry = _pick_first(
-                lambda c, u=enforce_unique_lane: is_quant_candidate(c) and (not u or c.lane not in used_lanes)
+                lambda c, u=enforce_unique_lane: is_quant_candidate(c)
+                and (not u or c.lane not in used_lanes)
             )
         if entry is None and enforce_unique_lane:
             entry = _pick_first(lambda c: c.lane not in used_lanes)

@@ -1,1 +1,44 @@
-[]
+[
+  {
+    "id": "g_1",
+    "text": "The learner does not understand how spectral eigenfunctions are estimated off-policy without destabilizing training.",
+    "raw_bullet": "I don't understand how the spectral eigenfunctions are estimated off-policy without destabilizing training.",
+    "concept": "off-policy spectral eigenfunction estimation",
+    "type": "detail",
+    "queries": [
+      "off-policy spectral eigenfunction estimation reinforcement learning",
+      "spectral universal advantage features tutorial survey",
+      "why does off-policy spectral estimation not destabilize training"
+    ],
+    "status": "open",
+    "created": "2026-11-24",
+    "source_note": "notes/2026-11-24-2611.27919.md",
+    "times_searched": 0,
+    "picks_triggered": [],
+    "addressed_by": null,
+    "resolution_confidence": null,
+    "stale_since": null,
+    "boosted": false
+  },
+  {
+    "id": "g_2",
+    "text": "The learner does not understand why advantage decomposition generalizes better than standard successor features.",
+    "raw_bullet": "Why does advantage decomposition generalize better than standard successor features ?",
+    "concept": "advantage decomposition generalization",
+    "type": "open_question",
+    "queries": [
+      "advantage decomposition generalization successor features",
+      "survey advantage decomposition reinforcement learning",
+      "why does advantage decomposition generalize better than standard successor features"
+    ],
+    "status": "open",
+    "created": "2026-11-24",
+    "source_note": "notes/2026-11-24-2611.27919.md",
+    "times_searched": 0,
+    "picks_triggered": [],
+    "addressed_by": null,
+    "resolution_confidence": null,
+    "stale_since": null,
+    "boosted": false
+  }
+]

@@ -4,5 +4,11 @@
     "status": "skipped",
     "date": "2026-11-24",
     "lane": "essential"
+  },
+  {
+    "paper_id": "arxiv:2611.27919",
+    "status": "read",
+    "date": "2026-11-24",
+    "lane": "niche"
   }
 ]

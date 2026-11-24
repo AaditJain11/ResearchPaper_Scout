@@ -10,5 +10,11 @@
     "status": "read",
     "date": "2026-11-24",
     "lane": "niche"
+  },
+  {
+    "paper_id": "arxiv:2611.27865",
+    "status": "expired",
+    "date": "2026-11-24",
+    "lane": "niche"
   }
 ]

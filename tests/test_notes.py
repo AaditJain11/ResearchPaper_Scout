@@ -337,8 +337,8 @@ class TestNotes(unittest.TestCase):
             out_p = handle_issue_comment_event(
                 ev_promote, self.profile, repo_root=root, gh_client=gh, now=self.now
             )
-            self.assertEqual(out_p.action, "slash_stub")
-            self.assertIn("M6", out_p.confirmation or "")
+            self.assertEqual(out_p.action, "slash_cmd")
+            self.assertIn("Unknown queued paper ID", out_p.confirmation or "")
             gh.close_issue.assert_not_called()
 
 

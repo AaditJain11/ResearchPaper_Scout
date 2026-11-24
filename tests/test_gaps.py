@@ -390,5 +390,30 @@ class TestGapsM5(unittest.TestCase):
         self.assertEqual(len(gaps), 1)
 
 
+
+    def test_resolution_excludes_notes_own_newly_created_gaps(self) -> None:
+        gaps = [
+            {
+                "id": "g_self",
+                "concept": "advantage decomposition",
+                "text": "Own gap from same note",
+                "status": "open",
+                "source_note": "notes/2026-11-24-2611.27919.md",
+            }
+        ]
+        session = MagicMock()
+        llm = GeminiClient(api_key="AQ.test", config=self.profile.llm, session=session)
+        res = check_gap_resolutions(
+            gaps,
+            understood_text="Advantage decomposition uses eigenfunctions.",
+            note_path="notes/2026-11-24-2611.27919.md",
+            understood_empty=False,
+            llm_client=llm,
+        )
+        self.assertEqual(res.addressed_ids, [])
+        self.assertEqual(res.medium_ids, [])
+        session.post.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

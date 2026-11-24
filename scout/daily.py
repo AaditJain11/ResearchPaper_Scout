@@ -1,4 +1,4 @@
-"""Daily Scout orchestrator (M5): retry pending -> stale -> gather (+gap lane) -> rank -> issues."""
+"""Daily Scout orchestrator (v1): expire -> retry -> stale -> gather -> rank -> issues."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from scout.candidates import gather_candidates
-from scout.config import ConfigError, load_profile
+from scout.config import ConfigError, ProfileConfig, load_profile
+from scout.expiry import expire_overdue_picks
 from scout.gaps import mark_stale_gaps, retry_pending_extractions
 from scout.issues import (
     GitHubClient,
@@ -22,7 +23,8 @@ from scout.issues import (
     render_pick_issue_body,
 )
 from scout.llm import GeminiClient, LLMModelUnavailableError
-from scout.ranker import rank_and_select
+from scout.models import Candidate
+from scout.ranker import Pick, rank_and_select
 from scout.sources.arxiv import ArxivClient
 from scout.sources.s2 import SemanticScholarClient
 from scout.store import read_json, write_json_atomic
@@ -62,6 +64,68 @@ def _append_daily_stats(
     write_json_atomic(stats_path, stats)
 
 
+def merge_promoted_picks(
+    ranked_picks: list[Pick],
+    queue_records: list[dict[str, Any]],
+    profile: ProfileConfig,
+) -> tuple[list[Pick], list[str]]:
+    """A3: give promoted queue items guaranteed slots (skim by default, or deep)."""
+    promoted_rows = [r for r in queue_records if r.get("promoted") and r.get("paper_id")]
+    if not promoted_rows:
+        return ranked_picks, []
+
+    deep_slots = profile.daily.deep_count
+    skim_slots = profile.daily.skim_count
+
+    promoted_deeps: list[Pick] = []
+    promoted_skims: list[Pick] = []
+    used_ids: set[str] = set()
+
+    for row in promoted_rows:
+        pid = str(row["paper_id"])
+        role = "deep" if str(row.get("promoted_role") or "skim").lower() == "deep" else "skim"
+        cand = Candidate(
+            paper_id=pid,
+            source="queue",
+            title=str(row.get("title") or pid),
+            authors=list(row.get("authors") or []),
+            abstract=str(row.get("abstract") or ""),
+            published=str(row.get("queued_date") or ""),
+            venue="from your queue",
+            citation_count=int(row.get("citation_count") or 0),
+            url=str(row.get("url") or ""),
+            categories=list(row.get("categories") or []),
+            lane=str(row.get("lane") or "niche"),
+            triggered_by="promoted",
+            tldr="from your queue",
+        )
+        pick = Pick(
+            candidate=cand,
+            role=role,
+            score=100.0,
+            why_picked=f"Promoted from your queue via `/promote` as a {role} read.",
+            gap_ids=[],
+        )
+        if role == "deep" and len(promoted_deeps) < deep_slots:
+            promoted_deeps.append(pick)
+            used_ids.add(pid)
+        elif len(promoted_skims) < skim_slots:
+            pick.role = "skim"
+            promoted_skims.append(pick)
+            used_ids.add(pid)
+
+    remaining_deeps = [
+        p for p in ranked_picks if p.role == "deep" and p.candidate.paper_id not in used_ids
+    ]
+    remaining_skims = [
+        p for p in ranked_picks if p.role == "skim" and p.candidate.paper_id not in used_ids
+    ]
+
+    final_deeps = (promoted_deeps + remaining_deeps)[:deep_slots]
+    final_skims = (promoted_skims + remaining_skims)[:skim_slots]
+    return final_deeps + final_skims, list(used_ids)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Scout daily pick pipeline.")
     parser.add_argument(
@@ -73,17 +137,13 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     gh_token = os.environ.get("GITHUB_TOKEN", "")
-    gh_client = (
-        GitHubClient(repo=repo, token=gh_token)
-        if (repo and gh_token and not args.dry_run)
-        else None
-    )
+    gh_client = GitHubClient(repo=repo, token=gh_token) if (repo and gh_token) else None
 
     try:
         profile = load_profile("profile.yaml")
     except ConfigError as exc:
         print(f"CONFIG ERROR: {exc}", file=sys.stderr)
-        if gh_client is not None:
+        if gh_client is not None and not args.dry_run:
             open_error_issue(gh_client, "Invalid profile.yaml", str(exc))
         return 1
 
@@ -91,6 +151,18 @@ def main(argv: list[str] | None = None) -> int:
     now_local = datetime.now(tz)
     today_date = now_local.date()
     today_str = today_date.isoformat()
+
+    # M6: Step 1 — expire overdue open pick issues BEFORE gathering candidates
+    expired_issues: list[int] = []
+    if gh_client is not None:
+        exp_res = expire_overdue_picks(
+            profile,
+            gh_client,
+            today=today_date,
+            repo_root=Path("."),
+            dry_run=args.dry_run,
+        )
+        expired_issues = exp_res.expired_issues
 
     llm_client: GeminiClient | None = None
     gemini_key = os.environ.get("GEMINI_API_KEY")
@@ -103,11 +175,11 @@ def main(argv: list[str] | None = None) -> int:
         except LLMModelUnavailableError as exc:
             model_check_error = str(exc)
             print(f"LLM MODEL CHECK FAILED: {exc}", file=sys.stderr)
-            if gh_client is not None:
+            if gh_client is not None and not args.dry_run:
                 open_error_issue(gh_client, "Gemini model check failed", str(exc))
             return 1
 
-    # M5: retry pending extractions first (skipped in dry-run to avoid mutating repo)
+    # M5: Step 2 — retry pending extractions (skipped in dry-run)
     retried_notes: list[str] = []
     if not args.dry_run:
         retried_notes = retry_pending_extractions(
@@ -122,8 +194,9 @@ def main(argv: list[str] | None = None) -> int:
         gaps = []
     seen = read_json("seen.json", default=[])
     queue = read_json("queue.json", default=[])
+    if not isinstance(queue, list):
+        queue = []
 
-    # M5: mark 21+ day open gaps as stale
     stale_gaps = mark_stale_gaps(gaps, today_date)
 
     arxiv_client = ArxivClient()
@@ -140,10 +213,10 @@ def main(argv: list[str] | None = None) -> int:
         gaps=gaps,
     )
 
-    if not gather_res.candidates:
+    if not gather_res.candidates and not any(r.get("promoted") for r in queue):
         msg = f"No candidates gathered on {today_str}. Failures: {gather_res.failures}"
         print(msg, file=sys.stderr)
-        if gh_client is not None and gather_res.failures:
+        if gh_client is not None and not args.dry_run and gather_res.failures:
             open_error_issue(gh_client, f"No candidates on {today_str}", msg)
         return 1 if gather_res.failures else 0
 
@@ -157,9 +230,10 @@ def main(argv: list[str] | None = None) -> int:
         now=now_local,
     )
 
-    # M5: record picks_triggered on gaps that produced a selected pick
+    final_picks, promoted_used_ids = merge_promoted_picks(ranking.picks, queue, profile)
+
     gaps_by_id = {str(g.get("id")): g for g in gaps}
-    for pick in ranking.picks:
+    for pick in final_picks:
         if pick.candidate.lane == "gap" and pick.candidate.triggered_by:
             gap = gaps_by_id.get(pick.candidate.triggered_by)
             if gap is not None:
@@ -173,7 +247,9 @@ def main(argv: list[str] | None = None) -> int:
         "date": today_str,
         "dry_run": args.dry_run,
         "models": {"ranker": profile.llm.model, "lite": profile.llm.lite_model},
+        "expired_issues": expired_issues,
         "retried_pending_notes": retried_notes,
+        "promoted_picked_ids": promoted_used_ids,
         "gaps_searched": gather_res.gaps_searched,
         "stale_gap_ids": [g.get("id") for g in stale_gaps],
         "total_candidates": len(gather_res.candidates),
@@ -198,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
                 "why_picked": p.why_picked,
                 "url": p.candidate.url,
             }
-            for p in ranking.picks
+            for p in final_picks
         ],
     }
 
@@ -206,9 +282,9 @@ def main(argv: list[str] | None = None) -> int:
         print("=== SCOUT DAILY DRY-RUN START ===")
         print(json.dumps(run_log, indent=2, ensure_ascii=False))
         print("=== SCOUT DAILY DRY-RUN END ===")
-        if ranking.picks:
+        if final_picks:
             preview = render_pick_issue_body(
-                ranking.picks[0],
+                final_picks[0],
                 pick_date=today_date,
                 profile=profile,
                 open_gaps=gaps,
@@ -216,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
                 stale_gaps=stale_gaps,
             )
             print("\n=== SAMPLE DEEP ISSUE PREVIEW ===")
-            print(f"TITLE: {build_issue_title(ranking.picks[0])}\n")
+            print(f"TITLE: {build_issue_title(final_picks[0])}\n")
             print(preview[:1800])
         return 0
 
@@ -228,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     created, skipped = create_pick_issues_idempotent(
-        picks=ranking.picks,
+        picks=final_picks,
         pick_date=today_date,
         profile=profile,
         open_gaps=gaps,
@@ -239,8 +315,13 @@ def main(argv: list[str] | None = None) -> int:
     run_log["issues_created"] = [i.get("number") for i in created]
     run_log["issues_skipped_duplicate"] = skipped
 
+    # Remove promoted items from queue.json once picked
+    if promoted_used_ids:
+        updated_queue = [r for r in queue if r.get("paper_id") not in set(promoted_used_ids)]
+        write_json_atomic(Path("queue.json"), updated_queue)
+
     pick_lanes: dict[str, int] = {}
-    for p in ranking.picks:
+    for p in final_picks:
         pick_lanes[p.candidate.lane] = pick_lanes.get(p.candidate.lane, 0) + 1
 
     write_json_atomic(Path("gaps.json"), gaps)
@@ -248,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     _append_daily_stats(Path("stats.json"), today_str, len(created), pick_lanes)
 
     print(
+        f"Expired {len(expired_issues)} issue(s). "
         f"Created {len(created)} pick issues (skipped {len(skipped)} duplicates). "
         f"Gaps searched: {gather_res.gaps_searched}."
     )

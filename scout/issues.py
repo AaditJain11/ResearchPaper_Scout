@@ -244,6 +244,31 @@ class GitHubClient:
             )
         return resp.json()
 
+    def update_issue(
+        self,
+        issue_number: int,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+    ) -> dict[str, Any]:
+        """Update an issue's title and/or body."""
+        payload: dict[str, Any] = {}
+        if title is not None:
+            payload["title"] = title
+        if body is not None:
+            payload["body"] = body
+        resp = self.session.patch(
+            f"{GITHUB_API_BASE}/repos/{self.repo}/issues/{issue_number}",
+            headers=self._headers,
+            json=payload,
+            timeout=20,
+        )
+        if resp.status_code != 200:
+            raise GitHubError(
+                f"Failed to update #{issue_number} (HTTP {resp.status_code}): {resp.text[:300]}"
+            )
+        return resp.json()
+
     def close_issue(self, issue_number: int) -> dict[str, Any]:
         """Close an issue."""
         resp = self.session.patch(

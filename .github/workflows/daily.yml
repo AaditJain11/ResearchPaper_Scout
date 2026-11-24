@@ -43,17 +43,17 @@ jobs:
           else
             python -m scout.daily
           fi
-      - name: Commit run log, gaps, notes, and stats
+      - name: Commit run log and state updates
         if: ${{ !inputs.dry_run }}
         run: |
           git config user.name "scout-bot"
           git config user.email "scout-bot@users.noreply.github.com"
-          git add runs/ stats.json gaps.json notes/
+          git add runs/ stats.json gaps.json notes/ seen.json queue.json
           if git diff --cached --quiet; then
             echo "No state changes to commit."
             exit 0
           fi
-          git commit -m "chore(scout): daily run log, gaps, and stats"
+          git commit -m "chore(scout): daily expiry, picks, gaps, and stats"
           for i in 1 2 3; do
             if git push; then
               exit 0

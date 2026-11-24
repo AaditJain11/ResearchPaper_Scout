@@ -1,4 +1,4 @@
-"""Gemini LLM provider wrapper with JSON schema validation, repair retry, and budget cap."""
+"""Gemini LLM provider wrapper with backoff retries, JSON schema repair, and budget cap."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import requests
 from scout.config import LLMConfig
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_LLM_BACKOFF_SCHEDULE = (2.0, 6.0, 15.0)
 
 
 class LLMError(RuntimeError):
@@ -48,6 +49,17 @@ def _extract_json_text(raw_text: str) -> str:
     return text
 
 
+def _parse_retry_after(headers: object, default_sec: float) -> float:
+    if isinstance(headers, dict):
+        raw = headers.get("Retry-After") or headers.get("retry-after")
+        if raw is not None:
+            try:
+                return max(float(raw), default_sec)
+            except (TypeError, ValueError):
+                pass
+    return default_sec
+
+
 class GeminiClient:
     """Thin Gemini REST client supporting Flash and Flash-Lite models."""
 
@@ -56,7 +68,7 @@ class GeminiClient:
         api_key: str | None,
         config: LLMConfig,
         session: requests.Session | None = None,
-        max_http_retries: int = 3,
+        max_http_retries: int = 4,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
         self.api_key = api_key.strip() if api_key and api_key.strip() else None
@@ -127,9 +139,11 @@ class GeminiClient:
         last_exc: Exception | None = None
         for attempt in range(self.max_http_retries):
             self.calls_used += 1
+            retry_wait = _LLM_BACKOFF_SCHEDULE[min(attempt, len(_LLM_BACKOFF_SCHEDULE) - 1)]
             try:
                 resp = self.session.post(url, headers=headers, json=payload, timeout=45)
                 if resp.status_code in (429, 500, 502, 503, 504):
+                    retry_wait = _parse_retry_after(getattr(resp, "headers", None), retry_wait)
                     raise LLMError(f"Gemini HTTP {resp.status_code}")
                 resp.raise_for_status()
                 body = resp.json()
@@ -139,7 +153,7 @@ class GeminiClient:
             except (requests.RequestException, KeyError, IndexError, ValueError, LLMError) as exc:
                 last_exc = exc
                 if attempt < self.max_http_retries - 1:
-                    self._sleep(2.0 ** (attempt + 1))
+                    self._sleep(retry_wait)
 
         self.degraded = True
         raise LLMError(f"Gemini call failed after {self.max_http_retries} attempts: {last_exc}")

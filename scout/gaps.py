@@ -1,4 +1,4 @@
-"""Gap extraction, resolution check, lifecycle, commands, and lane selection (M5)."""
+"""Gap extraction, resolution check, lifecycle, commands, and lane selection (M5 + polish)."""
 
 from __future__ import annotations
 
@@ -96,18 +96,21 @@ def extract_single_gap(
     note_context: str,
     llm_client: GeminiClient,
 ) -> dict[str, Any]:
-    """FR-GAP-1: one gemini-3.5-flash-lite call per gap bullet."""
+    """FR-GAP-1 + polish: concise gap text and keyword-style arXiv queries."""
     prompt = (
         "Extract a structured research gap from the bullet below.\n"
         "Return JSON with exact keys:\n"
-        '- "text": clean normalized statement of what the learner does not understand\n'
-        '- "concept": short 2-5 word concept label\n'
+        '- "text": concise, direct statement of the confusion (max 18 words; do NOT write '
+        '"The learner does not understand...")\n'
+        '- "concept": short 2-5 word technical concept label\n'
         '- "type": one of "prerequisite", "detail", "open_question", or "none"\n'
         '  Use "none" ONLY if the bullet is praise, filler, or not a real gap.\n'
-        '- "queries": array of EXACTLY 3 academic search queries (empty [] if type is "none"):\n'
-        "  1) concept query\n"
-        "  2) tutorial or survey style query\n"
-        '  3) "why does it work" / intuition query\n\n'
+        '- "queries": array of EXACTLY 3 short keyword-style arXiv search queries '
+        '(3-6 technical terms each, NO full sentences or "why does..." questions; '
+        'empty [] if type is "none"):\n'
+        "  1) core technical concept keywords\n"
+        "  2) broader tutorial/survey keywords (avoid coined paper acronyms)\n"
+        "  3) mechanism/theory/stability keywords\n\n"
         f"Paper context:\n{wrap_untrusted_text('context', note_context, max_chars=800)}\n\n"
         f"Gap bullet:\n{wrap_untrusted_text('gap_bullet', bullet, max_chars=1000)}\n"
     )
@@ -137,7 +140,6 @@ def reconcile_gaps_for_note(
     ]
     new_norm_set = {_normalize_bullet(b) for b in bullets}
 
-    # Mark removed bullets as dropped_by_edit; keep unchanged bullets untouched
     kept_norms: set[str] = set()
     for gap in existing_for_note:
         orig_norm = _normalize_bullet(str(gap.get("raw_bullet") or gap.get("text") or ""))
@@ -213,12 +215,16 @@ def check_gap_resolutions(
     understood_empty: bool,
     llm_client: GeminiClient | None,
 ) -> ResolutionOutcome:
-    """FR-GAP-3: check if Understood text resolves open gaps (with hallucination guard)."""
+    """FR-GAP-3: check if Understood text resolves PRIOR open gaps (excluding note's own gaps)."""
     outcome = ResolutionOutcome()
     if understood_empty or not understood_text.strip() or llm_client is None:
         return outcome
 
-    open_gaps = [g for g in gaps if g.get("status") == "open"]
+    open_gaps = [
+        g
+        for g in gaps
+        if g.get("status") == "open" and g.get("source_note") != note_path
+    ]
     if not open_gaps:
         return outcome
 
@@ -343,7 +349,6 @@ def select_gaps_for_lane(
         times = int(g.get("times_searched") or 0)
         deprioritized_rank = 1 if times >= 2 else 0
         unpicked_rank = 0 if len(g.get("picks_triggered") or []) == 0 else 1
-        # Invert date string sorting by negating ordinal? Simpler: sort newest first via secondary.
         created = str(g.get("created") or "0000-00-00")
         try:
             neg_ord = -date.fromisoformat(created[:10]).toordinal()

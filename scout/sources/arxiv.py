@@ -219,3 +219,12 @@ class ArxivClient:
             }
         )
         return parse_arxiv_feed(xml_text, lane=lane, triggered_by=triggered_by)
+
+    def get_by_id(self, arxiv_id: str, lane: str = "byo") -> Candidate | None:
+        """Fetch a single paper by arXiv ID."""
+        clean_id = extract_arxiv_id(arxiv_id)
+        if not clean_id:
+            return None
+        xml_text = self._get_xml({"id_list": clean_id})
+        cands = parse_arxiv_feed(xml_text, lane=lane)
+        return cands[0] if cands else None

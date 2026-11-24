@@ -1,0 +1,40 @@
+name: Add Paper (BYO)
+description: Add a paper by arXiv ID, DOI, or URL to log a reading note or save to your queue
+title: "[add-paper] "
+labels: ["scout", "add-paper"]
+body:
+  - type: input
+    id: paper_ref
+    attributes:
+      label: Paper ID, DOI, or URL
+      description: Enter an arXiv ID (e.g. 2002.05709), arXiv URL, DOI, or Semantic Scholar URL
+      placeholder: "2002.05709"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Action
+      description: Choose 'read' to log a note (or convert to a pick) or 'queue' to save for later
+      options:
+        - read
+        - queue
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: understood
+    attributes:
+      label: Understood (optional)
+      description: For 'read' mode — fill to save immediately, or leave blank to convert to a pick issue
+      placeholder: "- Main idea I understood..."
+    validations:
+      required: false
+  - type: textarea
+    id: gaps
+    attributes:
+      label: Gaps (optional)
+      description: For 'read' mode — bullet list of concepts or questions you still don't get
+      placeholder: "- Why does X work?"
+    validations:
+      required: false

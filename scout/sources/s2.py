@@ -239,3 +239,12 @@ class SemanticScholarClient:
                 if cand is not None:
                     results.append(cand)
         return results
+
+    def get_paper(self, paper_ref: str, lane: str = "byo") -> Candidate | None:
+        """Fetch a single paper by arXiv ID, DOI, or Semantic Scholar ID."""
+        ref = paper_ref.strip()
+        if not ref:
+            return None
+        lookup = ref.replace("arxiv:", "ARXIV:").replace("doi:", "DOI:").removeprefix("s2:")
+        data = self._get_json(f"/paper/{lookup}", params={"fields": S2_PAPER_FIELDS})
+        return parse_s2_paper(data, lane=lane)

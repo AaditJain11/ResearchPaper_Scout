@@ -327,6 +327,44 @@ def _increment_stat(stats_path: Path, date_str: str, field_name: str) -> None:
     write_json_atomic(stats_path, stats)
 
 
+
+def handle_promote_command(
+    args: str,
+    queue: list[dict[str, Any]],
+) -> tuple[bool, str]:
+    """A3: /promote <paper_id> [deep] marks a queued paper for a guaranteed slot."""
+    parts = args.strip().split()
+    target_raw = parts[0] if parts else ""
+    role = "deep" if (len(parts) >= 2 and parts[1].lower() == "deep") else "skim"
+
+    queued_ids = [str(r.get("paper_id")) for r in queue if r.get("paper_id")]
+    queued_str = ", ".join(f"`{pid}`" for pid in queued_ids) if queued_ids else "(queue is empty)"
+
+    target = next(
+        (
+            r
+            for r in queue
+            if str(r.get("paper_id") or "").lower() == target_raw.lower()
+            or str(r.get("paper_id") or "").removeprefix("arxiv:").lower()
+            == target_raw.removeprefix("arxiv:").lower()
+        ),
+        None,
+    )
+    if not target_raw or target is None:
+        return (
+            False,
+            f"Unknown queued paper ID `{target_raw or '(missing)'}`. "
+            f"Currently queued: {queued_str}.",
+        )
+
+    target["promoted"] = True
+    target["promoted_role"] = role
+    return (
+        True,
+        f"Promoted `{target['paper_id']}` as a guaranteed **{role}** pick in the next daily run.",
+    )
+
+
 def handle_issue_comment_event(
     event: dict[str, Any],
     profile: ProfileConfig,
@@ -363,14 +401,16 @@ def handle_issue_comment_event(
     slash = parse_slash_command(raw_body)
     if slash is not None and "scout" in labels:
         if slash.name == "promote":
-            msg = (
-                "Recognized `/promote`"
-                + (f" (`{slash.args}`)" if slash.args else "")
-                + ". Execution will be enabled in M6."
-            )
+            q_path = repo_root / "queue.json"
+            queue = read_json(q_path, default=[])
+            if not isinstance(queue, list):
+                queue = []
+            changed, msg = handle_promote_command(slash.args, queue)
+            if changed:
+                write_json_atomic(q_path, queue)
             if gh_client is not None:
                 gh_client.add_comment(issue_number, msg)
-            return CommentOutcome(action="slash_stub", confirmation=msg)
+            return CommentOutcome(action="slash_cmd", confirmation=msg)
 
         gaps = read_json(gaps_path, default=[])
         if not isinstance(gaps, list):

@@ -87,5 +87,28 @@ class TestGeminiClient(unittest.TestCase):
         self.assertNotIn("A" * 11, wrapped)
 
 
+
+    def test_http_5xx_429_retries_with_2_6_15_backoff_before_degrading(self) -> None:
+        sleeps: list[float] = []
+        session = MagicMock()
+        session.post.side_effect = [
+            MagicMock(status_code=503, headers={}),
+            MagicMock(status_code=429, headers={}),
+            MagicMock(status_code=503, headers={}),
+            _mock_gemini_response(json.dumps({"ok": True})),
+        ]
+        client = GeminiClient(
+            api_key="AQ.test",
+            config=self.cfg,
+            session=session,
+            max_http_retries=4,
+            sleep_fn=sleeps.append,
+        )
+        res = client.complete_json("test", _require_ok)
+        self.assertEqual(res, {"ok": True})
+        self.assertEqual(sleeps, [2.0, 6.0, 15.0])
+        self.assertFalse(client.degraded)
+
+
 if __name__ == "__main__":
     unittest.main()

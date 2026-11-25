@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-25",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    6,
+    5
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 35,
+  "lane_counts": {
+    "gap": 17,
+    "niche": 5,
+    "essential": 13
+  },
+  "s2_calls_used": 11,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 4,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 4 attempts: Gemini HTTP 503); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2103.02650",
+      "lane": "gap",
+      "triggered_by": "g_2",
+      "score": 28.0,
+      "title": "Successor Feature Sets: Generalizing Successor Representations Across Policies",
+      "why_picked": "Addresses your open gap 'advantage decomposition generalization' (g_2) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2103.02650"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.33102",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 34.8,
+      "title": "Reinforcement Learning Can Be Recovered From Its Own Rollouts",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2611.33102"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.33093",
+      "lane": "essential",
+      "triggered_by": "essential:arxiv_fallback",
+      "score": 24.8,
+      "title": "AIChipBench: Benchmarking LLM Agents for Automated AI Accelerator Design",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://arxiv.org/abs/2611.33093"
+    }
+  ],
+  "issues_created": [
+    7,
+    8,
+    9
+  ],
+  "issues_skipped_duplicate": []
+}

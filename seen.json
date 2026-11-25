@@ -16,5 +16,17 @@
     "status": "expired",
     "date": "2026-11-24",
     "lane": "niche"
+  },
+  {
+    "paper_id": "arxiv:2611.31240",
+    "status": "expired",
+    "date": "2026-11-25",
+    "lane": "essential"
+  },
+  {
+    "paper_id": "arxiv:2611.31223",
+    "status": "expired",
+    "date": "2026-11-25",
+    "lane": "niche"
   }
 ]

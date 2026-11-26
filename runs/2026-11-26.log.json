@@ -1,0 +1,79 @@
+{
+  "date": "2026-11-26",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    9,
+    8,
+    4
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 38,
+  "lane_counts": {
+    "gap": 16,
+    "niche": 8,
+    "essential": 14
+  },
+  "s2_calls_used": 12,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 4,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 4 attempts: Gemini HTTP 503); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2602.12375",
+      "lane": "gap",
+      "triggered_by": "g_1",
+      "score": 22.0,
+      "title": "Value Bonuses using Ensemble Errors for Exploration in Reinforcement Learning",
+      "why_picked": "Addresses your open gap 'off-policy spectral eigenfunction estimation' (g_1) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2602.12375"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.34934",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 34.8,
+      "title": "Attack Policy Selection can Mislead Monitor Evaluators",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2611.34934"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.34942",
+      "lane": "essential",
+      "triggered_by": "essential:arxiv_fallback",
+      "score": 24.8,
+      "title": "Spectrum Adaptation of AI-Native Autoencoder Communications with Transfer Learning",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://arxiv.org/abs/2611.34942"
+    }
+  ],
+  "issues_created": [
+    10,
+    11,
+    12
+  ],
+  "issues_skipped_duplicate": []
+}

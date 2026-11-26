@@ -28,5 +28,23 @@
     "status": "expired",
     "date": "2026-11-25",
     "lane": "niche"
+  },
+  {
+    "paper_id": "arxiv:2611.33093",
+    "status": "expired",
+    "date": "2026-11-26",
+    "lane": "essential"
+  },
+  {
+    "paper_id": "arxiv:2611.33102",
+    "status": "expired",
+    "date": "2026-11-26",
+    "lane": "niche"
+  },
+  {
+    "paper_id": "arxiv:2103.02650",
+    "status": "expired",
+    "date": "2026-11-26",
+    "lane": "gap"
   }
 ]

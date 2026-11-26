@@ -5,11 +5,7 @@
     "ranker": "gemini-3.8-flash",
     "lite": "gemini-3.5-flash-lite"
   },
-  "expired_issues": [
-    9,
-    8,
-    4
-  ],
+  "expired_issues": [],
   "retried_pending_notes": [],
   "promoted_picked_ids": [],
   "gaps_searched": [
@@ -23,7 +19,7 @@
     "niche": 8,
     "essential": 14
   },
-  "s2_calls_used": 12,
+  "s2_calls_used": 11,
   "s2_calls_skipped": 0,
   "api_failures": [
     "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
@@ -70,10 +66,10 @@
       "url": "https://arxiv.org/abs/2611.34942"
     }
   ],
-  "issues_created": [
-    10,
-    11,
-    12
-  ],
-  "issues_skipped_duplicate": []
+  "issues_created": [],
+  "issues_skipped_duplicate": [
+    "arxiv:2602.12375",
+    "arxiv:2611.34934",
+    "arxiv:2611.34942"
+  ]
 }

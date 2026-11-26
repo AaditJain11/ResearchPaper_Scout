@@ -284,6 +284,24 @@ class GitHubClient:
         return resp.json()
 
 
+
+def list_open_pick_paper_ids(gh_client: GitHubClient) -> set[str]:
+    """Return paper_ids for all currently open `pick` issues."""
+    open_ids: set[str] = set()
+    for issue in gh_client.list_scout_issues(state="open", per_page=100):
+        labels = {
+            str(lbl.get("name", ""))
+            for lbl in (issue.get("labels") or [])
+            if isinstance(lbl, dict)
+        }
+        if "pick" not in labels:
+            continue
+        meta = parse_issue_metadata(issue.get("body") or "")
+        if meta and meta.get("paper_id"):
+            open_ids.add(str(meta["paper_id"]))
+    return open_ids
+
+
 def create_pick_issues_idempotent(
     picks: list[Pick],
     pick_date: date,
@@ -296,10 +314,15 @@ def create_pick_issues_idempotent(
     """FR-ISS-5: create pick issues, skipping any (pick_date, paper_id) already posted."""
     existing = gh_client.list_scout_issues(state="all", per_page=100)
     existing_keys: set[tuple[str, str]] = set()
+    open_paper_ids: set[str] = set()
     for issue in existing:
         meta = parse_issue_metadata(issue.get("body") or "")
-        if meta and meta.get("pick_date") and meta.get("paper_id"):
-            existing_keys.add((str(meta["pick_date"]), str(meta["paper_id"])))
+        if meta and meta.get("paper_id"):
+            pid = str(meta["paper_id"])
+            if meta.get("pick_date"):
+                existing_keys.add((str(meta["pick_date"]), pid))
+            if str(issue.get("state") or "").lower() == "open":
+                open_paper_ids.add(pid)
 
     created: list[dict[str, Any]] = []
     skipped_ids: list[str] = []
@@ -307,7 +330,7 @@ def create_pick_issues_idempotent(
 
     for idx, pick in enumerate(picks):
         key = (today_str, pick.candidate.paper_id)
-        if key in existing_keys:
+        if key in existing_keys or pick.candidate.paper_id in open_paper_ids:
             skipped_ids.append(pick.candidate.paper_id)
             continue
 

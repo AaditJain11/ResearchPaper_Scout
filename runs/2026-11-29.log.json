@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-29",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    17,
+    16
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 34,
+  "lane_counts": {
+    "gap": 15,
+    "niche": 5,
+    "essential": 14
+  },
+  "s2_calls_used": 14,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 4,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 4 attempts: Gemini HTTP 503); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2607.18488",
+      "lane": "gap",
+      "triggered_by": "g_1",
+      "score": 22.0,
+      "title": "The Open Ant: A Robot Platform for Reinforcement Learning Research",
+      "why_picked": "Addresses your open gap 'off-policy spectral eigenfunction estimation' (g_1) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2607.18488"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2611.34826",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 31.2,
+      "title": "Gradient TD($λ$) for Non-Linear Function Approximation",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2611.34826"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2512.14698",
+      "lane": "essential",
+      "triggered_by": "essential:trending",
+      "score": 25.07,
+      "title": "TimeLens: Rethinking Video Temporal Grounding with Multimodal LLMs",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://www.semanticscholar.org/paper/5314f3111269dd316ed5b1a21f29e9f367b77c5e"
+    }
+  ],
+  "issues_created": [
+    18,
+    19
+  ],
+  "issues_skipped_duplicate": [
+    "arxiv:2607.18488"
+  ]
+}

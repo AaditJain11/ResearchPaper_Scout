@@ -13,10 +13,11 @@
     "status": "open",
     "created": "2026-11-24",
     "source_note": "notes/2026-11-24-2611.27919.md",
-    "times_searched": 7,
+    "times_searched": 8,
     "picks_triggered": [
       "arxiv:2602.12375",
-      "arxiv:2607.18488"
+      "arxiv:2607.18488",
+      "arxiv:1907.04543"
     ],
     "addressed_by": null,
     "resolution_confidence": null,
@@ -37,7 +38,7 @@
     "status": "open",
     "created": "2026-11-24",
     "source_note": "notes/2026-11-24-2611.27919.md",
-    "times_searched": 7,
+    "times_searched": 8,
     "picks_triggered": [
       "arxiv:2103.02650"
     ],

@@ -136,5 +136,17 @@
     "status": "expired",
     "date": "2026-12-03",
     "lane": "gap"
+  },
+  {
+    "paper_id": "arxiv:2612.02456",
+    "status": "expired",
+    "date": "2026-12-04",
+    "lane": "essential"
+  },
+  {
+    "paper_id": "arxiv:2612.02448",
+    "status": "expired",
+    "date": "2026-12-04",
+    "lane": "niche"
   }
 ]

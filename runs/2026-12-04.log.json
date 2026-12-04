@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-04",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    27,
+    26
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 34,
+  "lane_counts": {
+    "gap": 13,
+    "niche": 7,
+    "essential": 14
+  },
+  "s2_calls_used": 11,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 4,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 4 attempts: HTTPSConnectionPool(host='generativelanguage.googleapis.com', port=443): Read timed out. (read timeout=45)); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:1905.06893",
+      "lane": "gap",
+      "triggered_by": "g_1",
+      "score": 22.0,
+      "title": "Leveraging exploration in off-policy algorithms via normalizing flows",
+      "why_picked": "Addresses your open gap 'off-policy spectral eigenfunction estimation' (g_1) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/1905.06893"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.04928",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 34.8,
+      "title": "Learning Memory Update Policies for Streaming Video Understanding through Reinforcement Learning",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2612.04928"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.04912",
+      "lane": "essential",
+      "triggered_by": "essential:arxiv_fallback",
+      "score": 24.8,
+      "title": "Born-FTT:Quantum-Inspired Density Estimation via Neural Functional Tensor Trains",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://arxiv.org/abs/2612.04912"
+    }
+  ],
+  "issues_created": [
+    28,
+    29
+  ],
+  "issues_skipped_duplicate": [
+    "arxiv:1905.06893"
+  ]
+}

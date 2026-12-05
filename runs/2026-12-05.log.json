@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-05",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    29,
+    28,
+    25
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 30,
+  "lane_counts": {
+    "gap": 12,
+    "niche": 4,
+    "essential": 14
+  },
+  "s2_calls_used": 11,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": true,
+  "llm_degraded": false,
+  "llm_calls_used": 1,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2301.11321",
+      "lane": "gap",
+      "triggered_by": "g_1",
+      "score": 22.0,
+      "title": "Trajectory-Aware Eligibility Traces for Off-Policy Reinforcement Learning",
+      "why_picked": "Addresses your open gap 'off-policy spectral eigenfunction estimation' (g_1) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2301.11321"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.06223",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 88.0,
+      "title": "Scaling Laws for End-to-End LeVJEPA Pretraining: Compute- and Data-Efficient Representation Learning",
+      "why_picked": "This paper investigates scaling laws and compute efficiency for Joint-Embedding Predictive Architectures, aligning directly with your core interest in representation learning.",
+      "url": "https://arxiv.org/abs/2612.06223"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.06309",
+      "lane": "essential",
+      "triggered_by": "essential:arxiv_fallback",
+      "score": 71.0,
+      "title": "Low-entanglement tensor-network reservoir computing with memory provided by width",
+      "why_picked": "This work studies reservoir computing dynamics and memory capacity over sequential inputs, relating to your interest in time-series dynamics.",
+      "url": "https://arxiv.org/abs/2612.06309"
+    }
+  ],
+  "issues_created": [
+    30,
+    31,
+    32
+  ],
+  "issues_skipped_duplicate": []
+}

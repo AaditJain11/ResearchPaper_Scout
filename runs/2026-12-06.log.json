@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-06",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    32,
+    31
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 30,
+  "lane_counts": {
+    "gap": 12,
+    "niche": 3,
+    "essential": 15
+  },
+  "s2_calls_used": 17,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 4,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 4 attempts: Gemini HTTP 503); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2301.11321",
+      "lane": "gap",
+      "triggered_by": "g_1",
+      "score": 22.0,
+      "title": "Trajectory-Aware Eligibility Traces for Off-Policy Reinforcement Learning",
+      "why_picked": "Addresses your open gap 'off-policy spectral eigenfunction estimation' (g_1) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2301.11321"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.06297",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 32.4,
+      "title": "RoboLINE: Learning Interaction-Aware Navigation from Egocentric Human Videos",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2612.06297"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.06305",
+      "lane": "essential",
+      "triggered_by": "essential:arxiv_fallback",
+      "score": 22.4,
+      "title": "Multi-circuit learning of a differentiable noise model and its identifiability from Fisher information",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://arxiv.org/abs/2612.06305"
+    }
+  ],
+  "issues_created": [
+    33,
+    34
+  ],
+  "issues_skipped_duplicate": [
+    "arxiv:2301.11321"
+  ]
+}

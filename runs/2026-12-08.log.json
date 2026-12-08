@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-08",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    37,
+    36
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 16,
+  "lane_counts": {
+    "gap": 11,
+    "niche": 3,
+    "essential": 2
+  },
+  "s2_calls_used": 10,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": false,
+  "llm_degraded": true,
+  "llm_calls_used": 4,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [
+    "LLM ranking failed (Gemini call failed after 4 attempts: Gemini HTTP 503); used heuristic fallback."
+  ],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2110.15701",
+      "lane": "gap",
+      "triggered_by": "g_2",
+      "score": 22.0,
+      "title": "Successor Feature Representations",
+      "why_picked": "Addresses your open gap 'advantage decomposition generalization' (g_2) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2110.15701"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.11691",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 34.8,
+      "title": "Imitation Imports a Teacher's Mistakes; Selection Entrenches the Student's Own",
+      "why_picked": "Fresh arXiv paper matching your configured categories and research keywords.",
+      "url": "https://arxiv.org/abs/2612.11691"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2605.11887",
+      "lane": "essential",
+      "triggered_by": "essential:trending",
+      "score": 22.397,
+      "title": "Qwen-Scope: Turning Sparse Features into Development Tools for Large Language Models",
+      "why_picked": "Broad field pick outside your active gap loop to keep breadth high.",
+      "url": "https://www.semanticscholar.org/paper/e6609f5414ae90476afcb3800b20ba46bbbdea52"
+    }
+  ],
+  "issues_created": [
+    38,
+    39
+  ],
+  "issues_skipped_duplicate": [
+    "arxiv:2110.15701"
+  ]
+}

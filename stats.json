@@ -165,5 +165,17 @@
       "niche": 1,
       "essential": 1
     }
+  },
+  {
+    "date": "2026-12-08",
+    "picks": 2,
+    "notes": 0,
+    "expired": 2,
+    "skipped": 0,
+    "lanes": {
+      "gap": 1,
+      "niche": 1,
+      "essential": 1
+    }
   }
 ]

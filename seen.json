@@ -226,5 +226,17 @@
     "status": "expired",
     "date": "2026-12-09",
     "lane": "gap"
+  },
+  {
+    "paper_id": "arxiv:2612.13684",
+    "status": "expired",
+    "date": "2026-12-10",
+    "lane": "essential"
+  },
+  {
+    "paper_id": "arxiv:2612.13675",
+    "status": "expired",
+    "date": "2026-12-10",
+    "lane": "niche"
   }
 ]

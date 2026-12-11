@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-11",
+  "dry_run": false,
+  "models": {
+    "ranker": "gemini-3.8-flash",
+    "lite": "gemini-3.5-flash-lite"
+  },
+  "expired_issues": [
+    44,
+    43,
+    40
+  ],
+  "retried_pending_notes": [],
+  "promoted_picked_ids": [],
+  "gaps_searched": [
+    "g_1",
+    "g_2"
+  ],
+  "stale_gap_ids": [],
+  "total_candidates": 28,
+  "lane_counts": {
+    "gap": 9,
+    "niche": 5,
+    "essential": 14
+  },
+  "s2_calls_used": 11,
+  "s2_calls_skipped": 0,
+  "api_failures": [
+    "gap g_1 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "gap g_2 (S2 skipped, arXiv kept): S2 request failed after 3 attempts: S2 HTTP 429",
+    "essential (S2 fallback to arXiv): S2 request failed after 3 attempts: S2 HTTP 429"
+  ],
+  "llm_used": true,
+  "llm_degraded": false,
+  "llm_calls_used": 3,
+  "dropped_hallucinated_ids": [],
+  "ranking_notes": [],
+  "model_check_error": null,
+  "picks": [
+    {
+      "role": "deep",
+      "paper_id": "arxiv:2609.31016",
+      "lane": "gap",
+      "triggered_by": "g_2",
+      "score": 22.0,
+      "title": "Robust Successor Features",
+      "why_picked": "Addresses your open gap 'advantage decomposition generalization' (g_2) logged on 2026-11-24.",
+      "url": "https://arxiv.org/abs/2609.31016"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.17252",
+      "lane": "niche",
+      "triggered_by": null,
+      "score": 90.0,
+      "title": "Which SDE Does Bridge Matching Learn from Time Series?",
+      "why_picked": "This paper directly connects probabilistic time series modeling with stochastic calculus and volatility estimation, making it highly valuable for both ML representation learning and quantitative finance.",
+      "url": "https://arxiv.org/abs/2612.17252"
+    },
+    {
+      "role": "skim",
+      "paper_id": "arxiv:2612.17321",
+      "lane": "essential",
+      "triggered_by": "essential:arxiv_fallback",
+      "score": 68.0,
+      "title": "A reliable AI-powered Kaplan-Meier estimator",
+      "why_picked": "It advances semi-parametric and probabilistic modeling by combining machine learning predictors with classic statistical estimators.",
+      "url": "https://arxiv.org/abs/2612.17321"
+    }
+  ],
+  "issues_created": [
+    45,
+    46,
+    47
+  ],
+  "issues_skipped_duplicate": []
+}
